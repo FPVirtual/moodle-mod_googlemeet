@@ -25,6 +25,16 @@
 
 defined('MOODLE_INTERNAL') || die();
 
+// OPS-04 (ported from upstream): admin page with autosync failures and last syncs.
+if ($hassiteconfig) {
+    $ADMIN->add('modsettings', new admin_externalpage(
+        'mod_googlemeet_status',
+        get_string('adminstatus', 'googlemeet'),
+        new moodle_url('/mod/googlemeet/admin_status.php'),
+        'moodle/site:config'
+    ));
+}
+
 if ($ADMIN->fulltree) {
 
     $options = [''];

@@ -234,7 +234,7 @@ $string['event_status_cancelled'] = 'Cancelada';
 
 // Max upcoming events.
 $string['maxupcomingevents'] = 'Máximo de próximos eventos';
-$string['maxupcomingevents_help'] = 'Selecciona el número máximo de próximos eventos a mostrar en la página de la actividad.';
+$string['maxupcomingevents_help'] = 'Selecciona el número máximo de próximos eventos a mostrar en la página de la actividad. El límite se aplica a todas las listas de sesiones de la página: el bloque de próximas clases y el horario completo.';
 
 // Recordings settings.
 $string['recordingssettings'] = 'Configuración de visualización de grabaciones';
@@ -253,8 +253,38 @@ $string['autosynchours'] = 'Horas tras finalizar la sesión para auto-sincroniza
 $string['autosynchours_help'] = 'Horas que hay que esperar tras el final de una sesión programada antes de sincronizar automáticamente las grabaciones de Google Drive. Poner 0 para desactivar (el profesor siempre puede sincronizar manualmente). La política de reintentos se controla a nivel de sitio mediante "Intentos máximos de sincronización" y "Intervalo entre reintentos".';
 $string['autosynchours_default'] = 'Auto-sincronización: horas por defecto';
 $string['autosynchours_default_desc'] = 'Valor por defecto para "Horas tras finalizar la sesión para auto-sincronizar" al crear nuevas actividades de Google Meet.';
+$string['adminstatus'] = 'Estado de sincronización de Google Meet';
+$string['adminstatus_intro'] = 'Fallos de la auto-sincronización en los últimos {$a} días y la última sincronización manual/automática de cada actividad de Google Meet. Los datos se leen del registro de sincronización que escribe el plugin (no guarda datos personales).';
+$string['adminstatus_autosync'] = 'Problemas de auto-sincronización (últimos {$a} días)';
+$string['adminstatus_none'] = 'Nada que reportar.';
+$string['adminstatus_col_activity'] = 'Actividad';
+$string['adminstatus_col_creator'] = 'Cuenta creadora';
+$string['adminstatus_col_lastsync'] = 'Última sincronización con Drive';
+$string['adminstatus_failedruns'] = 'Ejecuciones fallidas';
+$string['adminstatus_exhausted'] = 'Rendidas';
+$string['adminstatus_retrying'] = 'Reintentando';
+$string['adminstatus_lastfailure'] = 'Último fallo';
+$string['adminstatus_lastsyncs'] = 'Última sincronización por actividad';
+$string['adminstatus_autosynchours'] = 'Horas de auto-sync';
+$string['adminstatus_lastmanual'] = 'Última sincronización manual';
+$string['adminstatus_lastauto'] = 'Última auto-sincronización';
+$string['adminstatus_truncated'] = 'Lista limitada a las primeras {$a} actividades (ordenadas por sincronización más antigua).';
+$string['adminstatus_deleted'] = '(actividad eliminada)';
+$string['adminstatus_status_running'] = 'En ejecución';
+$string['adminstatus_status_success'] = 'Correcta';
+$string['adminstatus_status_retry'] = 'Reintentando';
+$string['adminstatus_status_exhausted'] = 'Rendida';
+$string['adminstatus_status_error'] = 'Error';
+$string['never'] = 'Nunca';
+$string['autosyncfailed_subject'] = 'No se encontró ninguna grabación: {$a->name} ({$a->date})';
+$string['autosyncfailed_body'] = 'La sincronización automática de grabaciones de Google Drive se rindió en la sesión «{$a->name}» (curso: {$a->course}) celebrada el {$a->date} tras {$a->attempts} intento(s): no se encontró ninguna grabación en Drive.
+
+Puede que Google tardara más de lo habitual en procesar la grabación, o que la reunión no se grabara.
+
+Revisa la actividad y, si la grabación debería existir, usa «Sincronizar con Google Drive» manualmente:
+{$a->url}';
 $string['maxsyncattempts'] = 'Intentos máximos de sincronización';
-$string['maxsyncattempts_desc'] = 'Número máximo de intentos de auto-sincronización por evento antes de rendirse. Poner 1 mantiene el comportamiento original de un solo intento. Valores más altos permiten recuperarse de fallos transitorios (token revocado, errores de la API de Drive, grabación aún no procesada).';
+$string['maxsyncattempts_desc'] = 'Número mínimo de intentos que se registran cuando la auto-sincronización se rinde en una sesión sin grabación (la rendición la gobierna una ventana de reintento de 72 horas tras la primera hora prevista, para dar tiempo a que Google termine de procesar la grabación). Relevante sobre todo para reabrir sesiones tras una sincronización manual.';
 $string['syncretryinterval'] = 'Intervalo entre reintentos (segundos)';
 $string['syncretryinterval_desc'] = 'Segundos a esperar entre dos intentos fallidos de auto-sincronización del mismo evento. Mínimo 60.';
 $string['process_autosync_task'] = 'Auto-sincronizar grabaciones de Google Meet tras finalizar las sesiones';

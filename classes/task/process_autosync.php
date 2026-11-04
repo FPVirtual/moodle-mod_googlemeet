@@ -1,7 +1,7 @@
 <?php
 // This file is part of Moodle - http://moodle.org/
 //
-// Moodle is free software: you can redistribute it and/or modify
+// Moodle is free software; you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
@@ -28,6 +28,7 @@ defined('MOODLE_INTERNAL') || die();
 
 use mod_googlemeet\client;
 use mod_googlemeet\helper;
+use mod_googlemeet\local\sync_log;
 
 global $CFG;
 require_once($CFG->dirroot . '/mod/googlemeet/lib.php');
@@ -37,14 +38,26 @@ require_once($CFG->dirroot . '/mod/googlemeet/lib.php');
  * an auto-sync attempt (either the first attempt or a scheduled retry), then run
  * the Drive sync impersonating the activity creator via their stored refresh token.
  *
- * Retry policy is controlled by site config:
- *   - mod_googlemeet/maxsyncattempts (int, default 3)
- *   - mod_googlemeet/syncretryinterval (int seconds, default 3600, min 60)
+ * Retry policy:
+ *   - mod_googlemeet/syncretryinterval (int seconds, default 10800, min 60)
+ *   - 'no recordings yet' retries run every syncretryinterval until RETRY_WINDOW_SECONDS
+ *     after the first due time, instead of dying after maxsyncattempts: Google can take
+ *     many hours to publish long recordings, and giving up at end+4h..+10h made the
+ *     autosync useless exactly for the default autosynchours=4 (see 3.0.0 changelog).
+ *     On give-up the activity's teachers are alerted (ported from upstream QA-03).
+ *   - Infrastructure/auth failures keep the event open without consuming attempts.
  *
  * Per-attempt outcome is decided by classify_outcome(): 'success', 'retry', 'permanent'
- * or 'infra_failure'.
+ * or 'infra_failure'. Every tick is written to the googlemeet_sync_log table (OPS-04).
  */
 class process_autosync extends \core\task\scheduled_task {
+
+    /**
+     * @var int How long 'no recordings yet' retries keep going after the first due time.
+     *          72h covers Google's processing of long recordings without retrying forever.
+     */
+    private const RETRY_WINDOW_SECONDS = 72 * 3600;
+
     /**
      * @return string
      */
@@ -82,10 +95,6 @@ class process_autosync extends \core\task\scheduled_task {
         global $DB;
 
         $now = time();
-        $max = (int) get_config('googlemeet', 'maxsyncattempts');
-        if ($max < 1) {
-            $max = 1;
-        }
         $interval = (int) get_config('googlemeet', 'syncretryinterval');
         if ($interval < 60) {
             $interval = 60;
@@ -95,10 +104,11 @@ class process_autosync extends \core\task\scheduled_task {
         // Conditions:
         //   - activity opted-in (autosynchours > 0)
         //   - event still open (autosynced = 0)
-        //   - attempts not exhausted yet (syncattempts < :maxattempts)
         //   - retry cooldown has passed (nextsyncattempt <= now; 0 means immediately)
         //   - either first attempt due (syncattempts = 0 AND end + autosynchours <= now)
         //     or scheduled retry due (syncattempts > 0 AND nextsyncattempt <= now)
+        // 'no recordings yet' retries are bounded in process_activity() by the retry
+        // window, not by an attempt count: syncattempts is no longer filtered here.
         $sql = "SELECT ge.id AS eventid,
                        ge.googlemeetid,
                        ge.eventdate,
@@ -111,7 +121,6 @@ class process_autosync extends \core\task\scheduled_task {
                   JOIN {googlemeet} gm ON gm.id = ge.googlemeetid
                  WHERE gm.autosynchours > 0
                    AND ge.autosynced = 0
-                   AND ge.syncattempts < :maxattempts
                    AND ge.nextsyncattempt <= :nowcooldown
                    AND (
                         (ge.syncattempts = 0
@@ -121,7 +130,6 @@ class process_autosync extends \core\task\scheduled_task {
               ORDER BY ge.googlemeetid, ge.eventdate";
 
         $rows = $DB->get_records_sql($sql, [
-            'maxattempts' => $max,
             'nowcooldown' => $now,
             'now1' => $now,
         ]);
@@ -143,7 +151,7 @@ class process_autosync extends \core\task\scheduled_task {
         }
 
         foreach ($byactivity as $googlemeetid => $info) {
-            $this->process_activity((int) $googlemeetid, $info['creatoremail'], $info['events'], $now, $max, $interval);
+            $this->process_activity((int) $googlemeetid, $info['creatoremail'], $info['events'], $now, $interval);
         }
     }
 
@@ -181,13 +189,13 @@ class process_autosync extends \core\task\scheduled_task {
 
     /**
      * Sync one activity impersonating its creator, then resolve the outcome for each
-     * due event of this activity (success → close, retry → schedule, permanent → close).
+     * due event of this activity (success → close, retry → schedule within the retry
+     * window, give-up → close and alert teachers, permanent → close).
      *
      * @param int $googlemeetid
      * @param string $creatoremail
      * @param \stdClass[] $events Due event rows for this activity
      * @param int $now
-     * @param int $max Max attempts per event
      * @param int $interval Seconds between retries
      */
     private function process_activity(
@@ -195,7 +203,6 @@ class process_autosync extends \core\task\scheduled_task {
         string $creatoremail,
         array $events,
         int $now,
-        int $max,
         int $interval
     ): void {
         global $DB;
@@ -283,6 +290,9 @@ class process_autosync extends \core\task\scheduled_task {
                 }
             }
 
+            // Per-activity counters for the structured summary line and the sync log (OPS-04).
+            $counts = ['success' => 0, 'permanent' => 0, 'infra_failure' => 0, 'retry' => 0, 'exhausted' => 0];
+
             // Resolve outcome for each due event of this activity.
             foreach ($events as $ev) {
                 $newattempts = (int) $ev->syncattempts + 1;
@@ -297,12 +307,14 @@ class process_autosync extends \core\task\scheduled_task {
                 );
 
                 if ($outcome === 'success' || $outcome === 'permanent') {
+                    $counts[$outcome]++;
                     $this->close_event((int) $ev->eventid, $newattempts, $now);
                     mtrace("  event #{$ev->eventid}: closed (outcome={$outcome}, attempts={$newattempts}).");
                     continue;
                 }
 
                 if ($outcome === 'infra_failure') {
+                    $counts['infra_failure']++;
                     $next = $now + max($interval, 6 * 3600);
                     $DB->execute(
                         "UPDATE {googlemeet_events}
@@ -315,24 +327,40 @@ class process_autosync extends \core\task\scheduled_task {
                     continue;
                 }
 
-                // outcome === 'retry'
-                if ($newattempts >= $max) {
-                    $this->close_event((int) $ev->eventid, $newattempts, $now);
-                    mtrace("  event #{$ev->eventid}: max attempts reached ({$newattempts}/{$max}); giving up.");
+                // outcome === 'retry' (sync ran but Drive has no recordings yet). Keep
+                // retrying while the retry window after the first due time lasts.
+                $firstdue = (int)$ev->eventdate + (int)$ev->duration + ((int)$ev->autosynchours * 3600);
+                if ($now + $interval <= $firstdue + self::RETRY_WINDOW_SECONDS) {
+                    $counts['retry']++;
+                    $DB->execute(
+                        "UPDATE {googlemeet_events}
+                            SET syncattempts = :attempts,
+                                nextsyncattempt = :next
+                          WHERE id = :id",
+                        ['attempts' => $newattempts, 'next' => $now + $interval, 'id' => $ev->eventid]
+                    );
+                    mtrace("  event #{$ev->eventid}: no recordings yet; retry #{$newattempts} at "
+                        . userdate($now + $interval) . ".");
                     continue;
                 }
 
-                $next = $now + $interval;
-                $DB->execute(
-                    "UPDATE {googlemeet_events}
-                        SET syncattempts = :attempts,
-                            nextsyncattempt = :next
-                      WHERE id = :id",
-                    ['attempts' => $newattempts, 'next' => $next, 'id' => $ev->eventid]
-                );
-                mtrace("  event #{$ev->eventid}: scheduled retry #{$newattempts} at "
-                    . userdate($next) . ".");
+                // Retry window over: give up on this session and tell the teachers (QA-03).
+                $counts['exhausted']++;
+                // Keep syncattempts >= maxsyncattempts so googlemeet_reset_exhausted_autosync_events()
+                // reopens this event after a teacher manually syncs the activity.
+                $minattempts = max(1, (int)get_config('googlemeet', 'maxsyncattempts'));
+                $this->close_event((int) $ev->eventid, max($newattempts, $minattempts), $now);
+                mtrace("  event #{$ev->eventid}: retry window over; giving up after {$newattempts} attempt(s).");
+                try {
+                    $alerted = self::notify_no_recording($googlemeet, $ev, $newattempts);
+                    mtrace("  event #{$ev->eventid}: no-recording alert sent to {$alerted} user(s).");
+                } catch (\Throwable $e) {
+                    // The alert must never stop the run nor the sync log of this activity.
+                    mtrace("  event #{$ev->eventid}: no-recording alert failed: " . $e->getMessage());
+                }
             }
+
+            self::log_activity_outcome($googlemeetid, $counts, $stats, $exception, $identitymissing, $authfailure, $loggedin);
         } finally {
             $lock->release();
         }
@@ -341,7 +369,7 @@ class process_autosync extends \core\task\scheduled_task {
     /**
      * Decide what to do with a sync attempt.
      *
-     * Policy: retry recoverable content-timing failures until maxsyncattempts is exhausted,
+     * Policy: retry recoverable content-timing failures within the retry window,
      * close without further retries on success or a permanent identity error, and keep
      * infrastructure failures open without consuming attempts.
      *   - success       → the sync ran and brought in at least one recording
@@ -353,7 +381,7 @@ class process_autosync extends \core\task\scheduled_task {
      *                     recording lifecycle; keep the event open and retry later without
      *                     consuming its bounded attempts.
      *   - retry         → the sync ran but Drive has no recordings yet (Google may still
-     *                     be processing them). The attempt cap in process_activity()
+     *                     be processing them). The time window in process_activity()
      *                     bounds these retries.
      *
      * @param bool $loggedin True iff client->check_login() succeeded for the creator.
@@ -398,7 +426,7 @@ class process_autosync extends \core\task\scheduled_task {
             return 'infra_failure';
         }
 
-        // Everything else is a bounded retry: missing first-time token, or the sync ran but
+        // Everything else is a time-bounded retry: missing first-time token, or the sync ran but
         // found no recordings yet.
         return 'retry';
     }
@@ -419,6 +447,150 @@ class process_autosync extends \core\task\scheduled_task {
               WHERE id = :id",
             ['now' => $now, 'attempts' => $newattempts, 'id' => $eventid]
         );
+    }
+
+    /**
+     * Alert the activity's teachers that auto-sync gave up on a session without a recording.
+     * Ported from upstream QA-03 (NOT-05).
+     *
+     * Recipients are the users enrolled (active) in the course who can sync recordings
+     * (mod/googlemeet:syncgoogledrive, i.e. editing teachers); site admins only when nobody
+     * qualifies. Sent once per session: the event is closed right after.
+     *
+     * @param \stdClass $googlemeet Activity record.
+     * @param \stdClass $event Event row (eventid or id, eventdate).
+     * @param int $attempts Attempts made.
+     * @return int Number of recipients.
+     */
+    public static function notify_no_recording(\stdClass $googlemeet, \stdClass $event, int $attempts): int {
+        global $DB;
+
+        $cm = get_coursemodule_from_instance('googlemeet', $googlemeet->id, 0, false, IGNORE_MISSING);
+        if (!$cm) {
+            return 0;
+        }
+        $context = \context_module::instance($cm->id);
+        $recipients = [];
+        foreach (get_enrolled_users($context, 'mod/googlemeet:syncgoogledrive', 0, 'u.*', null, 0, 0, true) as $user) {
+            if (empty($user->suspended) && empty($user->deleted)) {
+                $recipients[$user->id] = $user;
+            }
+        }
+        if (!$recipients) {
+            $recipients = get_admins();
+        }
+
+        $course = $DB->get_record('course', ['id' => $cm->course], 'id, fullname', IGNORE_MISSING);
+        $url = new \moodle_url('/mod/googlemeet/view.php', ['id' => $cm->id]);
+        $sent = 0;
+        foreach ($recipients as $user) {
+            $previouslang = null;
+            if (!empty($user->lang) && get_string_manager()->translation_exists($user->lang, false)) {
+                $previouslang = force_current_language($user->lang);
+            }
+            try {
+                $a = (object)[
+                    'name' => format_string($googlemeet->name, true, ['context' => $context, 'escape' => false]),
+                    'course' => $course ? format_string($course->fullname, true,
+                        ['context' => \context_course::instance($course->id), 'escape' => false]) : '',
+                    'date' => userdate((int)$event->eventdate, get_string('strftimedmyhm', 'googlemeet'),
+                        $user->timezone ?? 99),
+                    'attempts' => $attempts,
+                    'url' => $url->out(false),
+                ];
+                $subject = get_string('autosyncfailed_subject', 'googlemeet', $a);
+                $message = new \core\message\message();
+                $message->component = 'mod_googlemeet';
+                $message->name = 'autosyncfailed';
+                $message->userfrom = \core_user::get_noreply_user();
+                $message->userto = $user;
+                $message->subject = $subject;
+                $message->fullmessage = get_string('autosyncfailed_body', 'googlemeet', $a);
+                $message->fullmessageformat = FORMAT_PLAIN;
+                $message->fullmessagehtml = text_to_html(s($message->fullmessage), false, false, true);
+                $message->smallmessage = $subject;
+                $message->notification = 1;
+                $message->contexturl = $url->out(false);
+                $message->contexturlname = $a->name;
+                $message->courseid = $cm->course;
+                $message->customdata = [
+                    'cmid' => (int)$cm->id,
+                    'courseid' => (int)$cm->course,
+                    'appurl' => $url->out(false),
+                ];
+                if (message_send($message) !== false) {
+                    $sent++;
+                }
+            } catch (\Throwable $e) {
+                mtrace('  no-recording alert failed for user ' . $user->id . ': ' . $e->getMessage());
+            } finally {
+                if ($previouslang !== null) {
+                    force_current_language($previouslang);
+                }
+            }
+        }
+        return $sent;
+    }
+
+    /**
+     * Structured summary line + sync log row for one activity of this tick (OPS-04).
+     *
+     * Status precedence: exhausted (gave up on a session) > error (permanent/infra/exception)
+     * > retry (nothing in Drive yet) > success.
+     *
+     * @param int $googlemeetid
+     * @param array $counts Outcome => number of events.
+     * @param array|null $stats Sync counters when the sync ran.
+     * @param \Throwable|null $exception
+     * @param bool $identitymissing
+     * @param bool $authfailure
+     * @param bool $loggedin
+     * @return void
+     */
+    private static function log_activity_outcome(int $googlemeetid, array $counts, ?array $stats, ?\Throwable $exception,
+            bool $identitymissing, bool $authfailure, bool $loggedin): void {
+        if ($counts['exhausted'] > 0) {
+            $status = sync_log::STATUS_EXHAUSTED;
+        } else if ($counts['permanent'] > 0 || $counts['infra_failure'] > 0) {
+            $status = sync_log::STATUS_ERROR;
+        } else if ($counts['retry'] > 0) {
+            $status = sync_log::STATUS_RETRY;
+        } else {
+            $status = sync_log::STATUS_SUCCESS;
+        }
+
+        if ($exception !== null) {
+            $reason = $exception->getMessage();
+        } else if ($identitymissing) {
+            $reason = 'creator account missing';
+        } else if ($authfailure || !$loggedin) {
+            $reason = 'creator not linked to Google (token missing/revoked)';
+        } else if ($status !== sync_log::STATUS_SUCCESS) {
+            $reason = 'no recordings found in Drive yet';
+        } else {
+            $reason = '';
+        }
+
+        $parts = [];
+        foreach ($counts as $outcome => $n) {
+            $parts[] = "{$outcome}={$n}";
+        }
+        $line = "mod_googlemeet autosync: activity={$googlemeetid} result={$status} " . implode(' ', $parts);
+        if (is_array($stats)) {
+            $line .= " found=" . (int)($stats['found'] ?? 0) . " inserted=" . (int)($stats['inserted'] ?? 0);
+        }
+        if ($reason !== '') {
+            $line .= ' detail="' . str_replace('"', "'", $reason) . '"';
+        }
+        mtrace($line);
+
+        try {
+            $logid = sync_log::start($googlemeetid, sync_log::KIND_AUTO, sync_log::STATUS_RUNNING);
+            sync_log::finish($logid, $status, ($stats ?? []) + ['events' => $counts], $reason);
+        } catch (\Throwable $e) {
+            // Logging must never break the autosync itself.
+            mtrace("mod_googlemeet autosync: could not write the sync log: " . $e->getMessage());
+        }
     }
 
     /**

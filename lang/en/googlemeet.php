@@ -231,7 +231,7 @@ $string['event_status_cancelled'] = 'Cancelled';
 
 // Max upcoming events.
 $string['maxupcomingevents'] = 'Maximum upcoming events';
-$string['maxupcomingevents_help'] = 'Select the maximum number of upcoming events to display on the activity page.';
+$string['maxupcomingevents_help'] = 'Select the maximum number of upcoming events to display on the activity page. This limit applies to every session list on the page: the next-class block and the full schedule.';
 
 // Recordings settings.
 $string['recordingssettings'] = 'Recordings display settings';
@@ -250,8 +250,38 @@ $string['autosynchours'] = 'Auto-sync hours after session end';
 $string['autosynchours_help'] = 'Hours to wait after a scheduled session ends before automatically syncing recordings from Google Drive. Set to 0 to disable auto-sync (teachers still can sync manually). Retry policy is controlled site-wide via "Max sync attempts" and "Retry interval".';
 $string['autosynchours_default'] = 'Auto-sync default hours';
 $string['autosynchours_default_desc'] = 'Default value for "Auto-sync hours after session end" on newly-created Google Meet activities.';
+$string['adminstatus'] = 'Google Meet sync status';
+$string['adminstatus_intro'] = 'Auto-sync failures in the last {$a} days and the last manual/automatic sync of every Google Meet activity. Rows are read from the sync log written by the plugin (no personal data is stored).';
+$string['adminstatus_autosync'] = 'Auto-sync problems (last {$a} days)';
+$string['adminstatus_none'] = 'Nothing to report.';
+$string['adminstatus_col_activity'] = 'Activity';
+$string['adminstatus_col_creator'] = 'Creator account';
+$string['adminstatus_col_lastsync'] = 'Last Drive sync';
+$string['adminstatus_failedruns'] = 'Failed runs';
+$string['adminstatus_exhausted'] = 'Given up';
+$string['adminstatus_retrying'] = 'Retrying';
+$string['adminstatus_lastfailure'] = 'Last failure';
+$string['adminstatus_lastsyncs'] = 'Last sync per activity';
+$string['adminstatus_autosynchours'] = 'Auto-sync hours';
+$string['adminstatus_lastmanual'] = 'Last manual sync';
+$string['adminstatus_lastauto'] = 'Last auto-sync';
+$string['adminstatus_truncated'] = 'List limited to the first {$a} activities (sorted by oldest last sync).';
+$string['adminstatus_deleted'] = '(deleted activity)';
+$string['adminstatus_status_running'] = 'Running';
+$string['adminstatus_status_success'] = 'Success';
+$string['adminstatus_status_retry'] = 'Retrying';
+$string['adminstatus_status_exhausted'] = 'Given up';
+$string['adminstatus_status_error'] = 'Error';
+$string['never'] = 'Never';
+$string['autosyncfailed_subject'] = 'No recording found: {$a->name} ({$a->date})';
+$string['autosyncfailed_body'] = 'The automatic sync of Google Drive recordings gave up on the session "{$a->name}" (course: {$a->course}) held on {$a->date} after {$a->attempts} attempt(s): no recording was found in Drive.
+
+Google may have taken longer than usual to process the recording, or the meeting was not recorded.
+
+Check the activity and, if the recording should exist, use "Sync with Google Drive" manually:
+{$a->url}';
 $string['maxsyncattempts'] = 'Max sync attempts';
-$string['maxsyncattempts_desc'] = 'Maximum number of auto-sync attempts per event before giving up. Set to 1 to keep the original single-attempt behaviour. Higher values let the task recover from transient failures (token revoked, Drive API errors, recording not yet processed).';
+$string['maxsyncattempts_desc'] = 'Minimum attempt count recorded when auto-sync gives up on a session without a recording (the give-up itself is governed by a 72-hour retry window after the first due time, so Google has time to finish processing the recording). Mainly relevant for re-opening sessions after a manual sync.';
 $string['syncretryinterval'] = 'Retry interval (seconds)';
 $string['syncretryinterval_desc'] = 'Seconds to wait between two failed auto-sync attempts for the same event. Minimum 60.';
 $string['process_autosync_task'] = 'Auto-sync Google Meet recordings after sessions end';

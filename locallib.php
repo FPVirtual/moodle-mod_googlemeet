@@ -95,9 +95,26 @@ function googlemeet_handle_view_actions($googlemeet, $cm, $course) {
         }
 
         $stats = ['inserted' => 0, 'updated' => 0, 'deleted' => 0, 'trashed' => 0, 'restored' => 0, 'found' => 0];
+        // OPS-04: log the manual run so the admin status page can show it next to the autosyncs.
+        $logid = null;
+        try {
+            $logid = \mod_googlemeet\local\sync_log::start((int)$googlemeet->id, \mod_googlemeet\local\sync_log::KIND_MANUAL);
+        } catch (\Throwable $e) {
+            // Logging must never break the sync itself.
+            debugging('mod_googlemeet: could not start the sync log: ' . $e->getMessage(), DEBUG_DEVELOPER);
+        }
         try {
             googlemeet_reset_exhausted_autosync_events((int)$googlemeet->id);
             $stats = $client->syncrecordings($googlemeet, true, true) ?: $stats;
+            if ($logid !== null) {
+                \mod_googlemeet\local\sync_log::finish($logid, \mod_googlemeet\local\sync_log::STATUS_SUCCESS, $stats);
+            }
+        } catch (\Throwable $e) {
+            if ($logid !== null) {
+                \mod_googlemeet\local\sync_log::finish($logid, \mod_googlemeet\local\sync_log::STATUS_ERROR, null,
+                    $e->getMessage());
+            }
+            throw $e;
         } finally {
             $lock->release();
         }
@@ -573,9 +590,17 @@ function googlemeet_get_classroom_hero_context($googlemeet, $cm, context_module 
         ];
     }
 
+    // The full schedule must honour the same "Maximum upcoming events" limit as the hero:
+    // before this change it rendered every future session, so the page showed far more
+    // events than configured and the setting looked broken (see 3.0.0 changelog).
     $scheduleevents = [];
     $nextscheduledmarked = false;
+    $scheduleshown = 0;
     foreach (($scheduleeventscontext['upcomingevents'] ?? []) as $event) {
+        if ($scheduleshown >= $maxupcomingevents) {
+            break;
+        }
+        $scheduleshown++;
         $isnext = empty($event->iscancelled) && !$nextscheduledmarked;
         if ($isnext) {
             $nextscheduledmarked = true;

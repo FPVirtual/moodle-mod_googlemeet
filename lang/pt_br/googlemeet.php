@@ -109,6 +109,36 @@ $string['autosynchours'] = 'Horas após o fim da sessão para auto-sincronizar';
 $string['autosynchours_help'] = 'Horas a aguardar após o término de uma sessão programada antes de sincronizar automaticamente as gravações do Google Drive. Use 0 para desativar (o professor pode sincronizar manualmente a qualquer momento). Cada sessão é tentada apenas uma vez; se o Google Drive ainda não publicou a gravação, o professor terá que sincronizar manualmente.';
 $string['autosynchours_default'] = 'Auto-sincronização: horas padrão';
 $string['autosynchours_default_desc'] = 'Valor padrão para "Horas após o fim da sessão para auto-sincronizar" ao criar novas atividades do Google Meet.';
+$string['adminstatus'] = 'Status de sincronização do Google Meet';
+$string['adminstatus_intro'] = 'Falhas da auto-sincronização nos últimos {$a} dias e a última sincronização manual/automática de cada atividade do Google Meet. Os dados vêm do log de sincronização escrito pelo plugin (não armazena dados pessoais).';
+$string['adminstatus_autosync'] = 'Problemas de auto-sincronização (últimos {$a} dias)';
+$string['adminstatus_none'] = 'Nada a relatar.';
+$string['adminstatus_col_activity'] = 'Atividade';
+$string['adminstatus_col_creator'] = 'Conta criadora';
+$string['adminstatus_col_lastsync'] = 'Última sincronização com o Drive';
+$string['adminstatus_failedruns'] = 'Execuções com falha';
+$string['adminstatus_exhausted'] = 'Desistidas';
+$string['adminstatus_retrying'] = 'Tentando novamente';
+$string['adminstatus_lastfailure'] = 'Última falha';
+$string['adminstatus_lastsyncs'] = 'Última sincronização por atividade';
+$string['adminstatus_autosynchours'] = 'Horas de auto-sync';
+$string['adminstatus_lastmanual'] = 'Última sincronização manual';
+$string['adminstatus_lastauto'] = 'Última auto-sincronização';
+$string['adminstatus_truncated'] = 'Lista limitada às primeiras {$a} atividades (ordenadas pela sincronização mais antiga).';
+$string['adminstatus_deleted'] = '(atividade excluída)';
+$string['adminstatus_status_running'] = 'Em execução';
+$string['adminstatus_status_success'] = 'Bem-sucedida';
+$string['adminstatus_status_retry'] = 'Tentando novamente';
+$string['adminstatus_status_exhausted'] = 'Desistida';
+$string['adminstatus_status_error'] = 'Erro';
+$string['never'] = 'Nunca';
+$string['autosyncfailed_subject'] = 'Nenhuma gravação encontrada: {$a->name} ({$a->date})';
+$string['autosyncfailed_body'] = 'A sincronização automática das gravações do Google Drive desistiu da sessão "{$a->name}" (curso: {$a->course}) realizada em {$a->date} após {$a->attempts} tentativa(s): nenhuma gravação foi encontrada no Drive.
+
+O Google pode ter demorado mais do que o habitual para processar a gravação, ou a reunião não foi gravada.
+
+Verifique a atividade e, se a gravação deveria existir, use "Sincronizar com o Google Drive" manualmente:
+{$a->url}';
 $string['process_autosync_task'] = 'Auto-sincronizar gravações do Google Meet após o fim das sessões';
 $string['or'] = 'ou';
 $string['play'] = 'Reproduzir';
