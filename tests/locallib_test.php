@@ -832,4 +832,46 @@ class locallib_test extends \advanced_testcase {
 
         $this->assertFalse($DB->record_exists('googlemeet_events', ['googlemeetid' => $googlemeet->id]));
     }
+
+    /**
+     * The full schedule must honour the "Maximum upcoming events" instance setting.
+     *
+     * Regression test for the 3.0.0 fix: the schedule section used to render every future
+     * session, so the activity page showed far more events than configured.
+     */
+    public function test_hero_schedule_respects_max_upcoming_events(): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $gm = $this->getDataGenerator()->create_module('googlemeet', ['course' => $course->id]);
+
+        $DB->set_field('googlemeet', 'maxupcomingevents', 3, ['id' => $gm->id]);
+        $gm = $DB->get_record('googlemeet', ['id' => $gm->id]);
+
+        $now = time();
+        for ($i = 0; $i < 6; $i++) {
+            $DB->insert_record('googlemeet_events', (object)[
+                'googlemeetid' => $gm->id,
+                'eventdate'    => $now + ($i + 1) * DAYSECS,
+                'duration'     => 7200,
+                'timemodified' => $now,
+                'autosynced'   => 0,
+                'syncattempts' => 0,
+            ]);
+        }
+
+        $cm = get_coursemodule_from_instance('googlemeet', $gm->id, $course->id);
+        $context = \context_module::instance($cm->id);
+
+        $upcomingcontext = googlemeet_get_upcoming_events($gm->id, 3);
+        $schedulecontext = googlemeet_get_upcoming_events($gm->id, 0, true);
+
+        $herocontext = googlemeet_get_classroom_hero_context($gm, $cm, $context, $upcomingcontext, true, $schedulecontext);
+
+        $this->assertCount(3, $herocontext['scheduleevents']);
+        // 1 next event + 2 rows in the next-classes list = 3 sessions in total.
+        $this->assertCount(2, $herocontext['nextclassevents']);
+    }
 }

@@ -197,10 +197,50 @@ class stale_recurrence_test extends \advanced_testcase {
         $this->run_task();
         $this->assertNotEmpty(get_config('googlemeet', 'stalealert_' . $gm->id));
 
-        // Remove the future session → no longer stale → state must be cleared.
+        // Remove the future session → no longer stale. Hysteresis (3.0.0): the alert state
+        // survives the first non-stale run (recovery marker armed) and is cleared only on
+        // the second consecutive non-stale run.
         $DB->delete_records('googlemeet_events', ['id' => $eventid]);
         $this->run_task();
+        $this->assertNotEmpty(get_config('googlemeet', 'stalealert_' . $gm->id));
+        $this->assertNotEmpty(get_config('googlemeet', 'stalerecovered_' . $gm->id));
+
+        $this->run_task();
         $this->assertFalse(get_config('googlemeet', 'stalealert_' . $gm->id));
+        $this->assertFalse(get_config('googlemeet', 'stalerecovered_' . $gm->id));
+    }
+
+    public function test_task_flicker_back_to_stale_does_not_realert_immediately(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->preventResetByRollback();
+
+        set_config('stalerecurrence_enabled', 1, 'googlemeet');
+        set_config('stalerecurrence_weeks', 3, 'googlemeet');
+        set_config('stalerecurrence_renotifydays', 28, 'googlemeet');
+
+        $gm = $this->make_module();
+        $eventid = $DB->insert_record('googlemeet_events', (object) [
+            'googlemeetid' => $gm->id, 'eventdate' => time() + DAYSECS,
+            'duration' => 7200, 'timemodified' => time(), 'autosynced' => 0, 'syncattempts' => 0,
+        ]);
+        $this->add_recording($gm->id, time() - 40 * DAYSECS);
+
+        $sink = $this->redirectMessages();
+        $this->run_task(); // Stale: first alert.
+        $this->assertCount(count(get_admins()), $sink->get_messages());
+
+        // One non-stale run arms the recovery marker (no re-arm yet).
+        $DB->delete_records('googlemeet_events', ['id' => $eventid]);
+        $this->run_task();
+        $this->assertNotEmpty(get_config('googlemeet', 'stalerecovered_' . $gm->id));
+
+        // Stale again a week later: the flicker drops the recovery marker but the existing
+        // alert is still inside the re-notify window, so no new alert goes out.
+        $this->add_event($gm->id, time() + DAYSECS);
+        $this->run_task();
+        $this->assertCount(0, $sink->get_messages());
+        $this->assertFalse(get_config('googlemeet', 'stalerecovered_' . $gm->id));
     }
 
     public function test_task_noop_when_disabled(): void {

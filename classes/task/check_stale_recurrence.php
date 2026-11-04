@@ -81,15 +81,46 @@ class check_stale_recurrence extends \core\task\scheduled_task {
             }
         }
 
-        // Re-arm: drop stored state for instances that are no longer stale.
-        $like = $DB->sql_like('name', ':pattern');
-        $records = $DB->get_records_select('config_plugins',
-            "plugin = :plugin AND $like",
-            ['plugin' => 'googlemeet', 'pattern' => 'stalealert_%'], '', 'id, name');
-        foreach ($records as $rec) {
-            $gmid = (int) substr($rec->name, strlen('stalealert_'));
-            if (empty($stillstale[$gmid])) {
+        // Re-arm with hysteresis: the alert state is only cleared once the instance has
+        // been NON-stale for two consecutive weekly runs. Without this, a one-week flicker
+        // (e.g. a recording that appears and is removed again) cleared the state and the
+        // next stale run re-alerted immediately, producing repeated "abandoned recurrence"
+        // messages (see 3.0.0 changelog).
+        $likealert = $DB->sql_like('name', ':patternalert');
+        $alerted = $DB->get_records_select('config_plugins',
+            "plugin = :plugin AND $likealert",
+            ['plugin' => 'googlemeet', 'patternalert' => 'stalealert_%'], '', 'id, name');
+        $likerecovered = $DB->sql_like('name', ':patternrec');
+        $recovered = $DB->get_records_select('config_plugins',
+            "plugin = :plugin AND $likerecovered",
+            ['plugin' => 'googlemeet', 'patternrec' => 'stalerecovered_%'], '', 'id, name');
+
+        $alertids = [];
+        foreach ($alerted as $rec) {
+            $alertids[(int) substr($rec->name, strlen('stalealert_'))] = true;
+        }
+        $recoveredids = [];
+        foreach ($recovered as $rec) {
+            $recoveredids[(int) substr($rec->name, strlen('stalerecovered_'))] = true;
+        }
+
+        foreach (array_keys($alertids) as $gmid) {
+            if (!empty($stillstale[$gmid])) {
+                continue; // Still stale: keep the alert state and any recovery marker.
+            }
+            if (!empty($recoveredids[$gmid])) {
+                // Non-stale for a second consecutive run: re-arm.
                 unset_config('stalealert_' . $gmid, 'googlemeet');
+                unset_config('stalerecovered_' . $gmid, 'googlemeet');
+            } else {
+                // First non-stale run: arm the recovery marker.
+                set_config('stalerecovered_' . $gmid, time(), 'googlemeet');
+            }
+        }
+        // A recovery marker must never survive on an instance that is stale again.
+        foreach (array_keys($recoveredids) as $gmid) {
+            if (!empty($stillstale[$gmid])) {
+                unset_config('stalerecovered_' . $gmid, 'googlemeet');
             }
         }
 
