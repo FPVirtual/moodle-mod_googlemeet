@@ -372,3 +372,19 @@ $string['recordings_view_cards'] = 'Cartões';
 $string['recordings_view_list'] = 'Lista';
 $string['recordings_view_cards_aria'] = 'Ver gravações como cartões';
 $string['recordings_view_list_aria'] = 'Ver gravações como lista';
+
+// Abandoned-recurrence alerts.
+$string['messageprovider:stalerecurrence'] = 'Alerta de recorrência de aulas ao vivo abandonada';
+$string['stalerecurrence_task'] = 'Verificar recorrências abandonadas do Google Meet';
+$string['stalerecurrence_heading'] = 'Alertas de recorrência abandonada';
+$string['stalerecurrence_heading_desc'] = 'Avisa o criador da atividade quando uma atividade do Google Meet continua agendando sessões futuras, mas parou de gravar — sinal de que as aulas ao vivo terminaram e a recorrência deve ser encerrada. Se o e-mail do criador não corresponder a nenhum usuário ativo do Moodle, os administradores do site serão avisados.';
+$string['stalerecurrence_enabled'] = 'Ativar alertas de recorrência abandonada';
+$string['stalerecurrence_enabled_desc'] = 'Executa uma verificação semanal e notifica o criador da atividade sobre recorrências abandonadas (administradores como alternativa).';
+$string['stalerecurrence_weeks'] = 'Semanas sem gravar';
+$string['stalerecurrence_weeks_desc'] = 'Quantas semanas sem nova gravação (com sessões futuras ainda agendadas) antes de uma atividade ser marcada como abandonada.';
+$string['stalerecurrence_renotifydays'] = 'Reavisar após (dias)';
+$string['stalerecurrence_renotifydays_desc'] = 'Se a atividade continuar abandonada, envia o lembrete novamente após esses dias.';
+$string['stalerecurrence_subject'] = 'Recorrência do Google Meet possivelmente abandonada: {$a->activity}';
+$string['stalerecurrence_body'] = 'A atividade "{$a->activity}" do curso "{$a->course}" ainda tem {$a->futurecount} sessão(ões) futura(s) agendada(s), mas sua última gravação foi em {$a->lastrecording}. Se as aulas ao vivo terminaram, encerre a recorrência definindo "Repetir até" para uma data passada aqui: {$a->editurl}';
+$string['stalerecurrence_body_html'] = 'A atividade "<strong>{$a->activity}</strong>" do curso "<strong>{$a->course}</strong>" ainda tem <strong>{$a->futurecount}</strong> sessão(ões) futura(s) agendada(s), mas sua última gravação foi em <strong>{$a->lastrecording}</strong>.<br>Se as aulas ao vivo terminaram, encerre a recorrência definindo <em>Repetir até</em> para uma data passada: <a href="{$a->editurl}">editar a atividade</a>.';
+$string['stalerecurrence_editlink'] = 'Editar a atividade';

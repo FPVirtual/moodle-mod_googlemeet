@@ -63,7 +63,9 @@ truth for the schedule — closing the event in Google Calendar does **not** pro
 
 A weekly scheduled task (`\mod_googlemeet\task\check_stale_recurrence`, Mondays 04:00) flags any
 activity that still schedules future sessions, has recorded before, but has had no recording for N
-weeks, and notifies site admins with a link to edit the activity (set *Repeat until* to a past date).
+weeks, and notifies the activity creator (resolved from the activity's creator email; site admins as
+fallback when no active account matches) with a link to edit the activity (set *Repeat until* to a
+past date).
 
 Settings (Site administration → Plugins → Activity modules → Google Meet):
 
@@ -177,6 +179,10 @@ Subtitle language priority: `--language`/`-l` flag > `googlemeet/subtitlelanguag
 The CLI script extracts Google Drive's auto-generated subtitles (~200KB) instead of downloading the full video (~1GB), making it much faster and lighter.
 
 ## Changes in this fork
+
+### Version 3.0.1 (2026-11-23) — version 2026112300
+- **Abandoned-recurrence alerts now go to the activity creator.** The weekly `check_stale_recurrence` task used to email *every site admin* about each abandoned recurrence; on sites where admins do not teach, the person who could actually close the recurrence never heard about it. The alert now resolves `googlemeet.creatoremail` (the Google account that created the room) to an active Moodle user and notifies **that user**, falling back to the site admins only when the email matches no account, or the account is deleted/suspended. Message construction was extracted to `googlemeet_send_stale_alert_to_user()` so the owner and fallback paths share it. `googlemeet_get_stale_recurrences()` now selects `g.creatoremail`. No schema change (the column already existed); setting descriptions updated in EN/ES and the full `stalerecurrence` string block added to PT_BR. Tests in `tests/stale_recurrence_test.php` cover owner delivery, unknown-email fallback and deleted/suspended fallback.
+- Release version `2026112300` is strictly greater than the production floor `2026101601`, the deployed `2026101800` and the previous repo build `2026110300`.
 
 ### Version 3.0.0 (2026-11-04) — version 2026110300
 Major release that works off three production pain points from the support backlog (see `docs/fpvirtualaragon/es/tareas-backlog.md`), borrowing the relevant upstream (parent fork) developments where they fit.

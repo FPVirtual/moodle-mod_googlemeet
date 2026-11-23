@@ -555,13 +555,13 @@ $string['question_unpublish_confirm'] = 'Unpublish this question? Students will 
 $string['messageprovider:stalerecurrence'] = 'Abandoned live-class recurrence alert';
 $string['stalerecurrence_task'] = 'Check for abandoned Google Meet recurrences';
 $string['stalerecurrence_heading'] = 'Abandoned recurrence alerts';
-$string['stalerecurrence_heading_desc'] = 'Warn site admins when a Google Meet activity keeps scheduling future sessions but stopped recording — a sign its live classes ended and the recurrence should be closed.';
+$string['stalerecurrence_heading_desc'] = 'Warn the activity creator when a Google Meet activity keeps scheduling future sessions but stopped recording — a sign its live classes ended and the recurrence should be closed. If the creator\'s email does not match an active Moodle user, site admins are notified instead.';
 $string['stalerecurrence_enabled'] = 'Enable abandoned-recurrence alerts';
-$string['stalerecurrence_enabled_desc'] = 'Run a weekly check and notify site admins about abandoned recurrences.';
+$string['stalerecurrence_enabled_desc'] = 'Run a weekly check and notify the activity creator about abandoned recurrences (site admins as fallback).';
 $string['stalerecurrence_weeks'] = 'Weeks without recording';
 $string['stalerecurrence_weeks_desc'] = 'How many weeks with no new recording (while future sessions are still scheduled) before an activity is flagged as abandoned.';
 $string['stalerecurrence_renotifydays'] = 'Re-notify after (days)';
-$string['stalerecurrence_renotifydays_desc'] = 'If an activity stays abandoned, remind admins again after this many days.';
+$string['stalerecurrence_renotifydays_desc'] = 'If an activity stays abandoned, send the reminder again after this many days.';
 $string['stalerecurrence_subject'] = 'Google Meet recurrence looks abandoned: {$a->activity}';
 $string['stalerecurrence_body'] = 'The activity "{$a->activity}" in course "{$a->course}" still has {$a->futurecount} future session(s) scheduled, but its last recording was on {$a->lastrecording}. If its live classes have ended, close the recurrence by setting "Repeat until" to a past date here: {$a->editurl}';
 $string['stalerecurrence_body_html'] = 'The activity "<strong>{$a->activity}</strong>" in course "<strong>{$a->course}</strong>" still has <strong>{$a->futurecount}</strong> future session(s) scheduled, but its last recording was on <strong>{$a->lastrecording}</strong>.<br>If its live classes have ended, close the recurrence by setting <em>Repeat until</em> to a past date: <a href="{$a->editurl}">edit the activity</a>.';

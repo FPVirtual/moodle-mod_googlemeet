@@ -73,6 +73,8 @@ class stale_recurrence_test extends \advanced_testcase {
         $this->assertEquals($gm->id, $stale[0]->id);
         $this->assertEquals($gm->cmid, $stale[0]->cmid);
         $this->assertEquals(1, (int) $stale[0]->futurecount);
+        // The alert recipient resolution needs the creator email in the result row.
+        $this->assertObjectHasProperty('creatoremail', $stale[0]);
     }
 
     public function test_ignores_recent_recording(): void {
@@ -111,22 +113,27 @@ class stale_recurrence_test extends \advanced_testcase {
         $this->assertCount(0, googlemeet_get_stale_recurrences(3, $now));
     }
 
-    public function test_send_stale_alert_notifies_admins(): void {
-        $this->resetAfterTest();
-        $this->preventResetByRollback();
-        $sink = $this->redirectMessages();
-
-        $info = (object) [
+    /** Build a minimal stale-recurrence info row for googlemeet_send_stale_alert(). */
+    private function make_stale_info(?string $creatoremail = null): \stdClass {
+        return (object) [
             'id' => 123,
             'name' => 'Live classes',
             'course' => 7,
             'coursename' => 'Test course',
             'cmid' => 456,
+            'creatoremail' => $creatoremail,
             'lastrecording' => 1795000000,
             'futurecount' => 3,
         ];
+    }
 
-        googlemeet_send_stale_alert($info);
+    public function test_send_stale_alert_notifies_admins(): void {
+        $this->resetAfterTest();
+        $this->preventResetByRollback();
+        $sink = $this->redirectMessages();
+
+        // No creatoremail (legacy rows): falls back to site admins.
+        googlemeet_send_stale_alert($this->make_stale_info());
 
         $messages = $sink->get_messages();
         $this->assertCount(count(get_admins()), $messages);
@@ -134,6 +141,57 @@ class stale_recurrence_test extends \advanced_testcase {
         $this->assertEquals('stalerecurrence', $messages[0]->eventtype);
         $this->assertStringContainsString('Live classes', $messages[0]->subject);
         $this->assertStringContainsString('update=456', $messages[0]->fullmessagehtml);
+    }
+
+    public function test_send_stale_alert_notifies_owner_when_email_matches(): void {
+        $this->resetAfterTest();
+        $this->preventResetByRollback();
+        $sink = $this->redirectMessages();
+
+        $owner = $this->getDataGenerator()->create_user(['email' => 'owner@example.com']);
+
+        googlemeet_send_stale_alert($this->make_stale_info('owner@example.com'));
+
+        $messages = $sink->get_messages();
+        // Exactly one message, to the creator — admins are not copied.
+        $this->assertCount(1, $messages);
+        $this->assertEquals($owner->id, $messages[0]->useridto);
+        $this->assertEquals('stalerecurrence', $messages[0]->eventtype);
+        $this->assertStringContainsString('Live classes', $messages[0]->subject);
+        $this->assertStringContainsString('update=456', $messages[0]->fullmessagehtml);
+    }
+
+    public function test_send_stale_alert_falls_back_to_admins_when_email_unknown(): void {
+        $this->resetAfterTest();
+        $this->preventResetByRollback();
+        $sink = $this->redirectMessages();
+
+        googlemeet_send_stale_alert($this->make_stale_info('ghost@example.com'));
+
+        $this->assertCount(count(get_admins()), $sink->get_messages());
+    }
+
+    public function test_send_stale_alert_falls_back_when_owner_deleted_or_suspended(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->preventResetByRollback();
+
+        $deleted = $this->getDataGenerator()->create_user(['email' => 'deleted@example.com']);
+        $DB->set_field('user', 'deleted', 1, ['id' => $deleted->id]);
+        $suspended = $this->getDataGenerator()->create_user(['email' => 'suspended@example.com']);
+        $DB->set_field('user', 'suspended', 1, ['id' => $suspended->id]);
+
+        $sink = $this->redirectMessages();
+        googlemeet_send_stale_alert($this->make_stale_info('deleted@example.com'));
+        googlemeet_send_stale_alert($this->make_stale_info('suspended@example.com'));
+
+        // Both alerts fall back to the admins; neither reaches the inactive account.
+        $messages = $sink->get_messages();
+        $this->assertCount(2 * count(get_admins()), $messages);
+        foreach ($messages as $message) {
+            $this->assertNotEquals($deleted->id, $message->useridto);
+            $this->assertNotEquals($suspended->id, $message->useridto);
+        }
     }
 
     /** Run the scheduled task, swallowing its mtrace output. */

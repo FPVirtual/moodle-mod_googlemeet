@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Google Meet task - warn admins about abandoned recurrences.
+ * Google Meet task - warn the activity creator about abandoned recurrences.
  *
  * @package     mod_googlemeet
  * @copyright   2026 PreparaOposiciones
@@ -30,7 +30,10 @@ global $CFG;
 require_once($CFG->dirroot . '/mod/googlemeet/locallib.php');
 
 /**
- * Weekly check that warns site admins when a googlemeet recurrence looks abandoned.
+ * Weekly check that warns about abandoned googlemeet recurrences.
+ *
+ * The alert goes to the activity creator (resolved from creatoremail); site
+ * admins are only notified as a fallback when no active user matches.
  */
 class check_stale_recurrence extends \core\task\scheduled_task {
 
@@ -42,8 +45,9 @@ class check_stale_recurrence extends \core\task\scheduled_task {
     }
 
     /**
-     * Detect abandoned recurrences, notify admins (respecting the re-notify window),
-     * and clear state for instances that recovered.
+     * Detect abandoned recurrences, notify the creator (or admins as fallback,
+     * respecting the re-notify window), and clear state for instances that
+     * recovered.
      */
     public function execute() {
         global $DB;

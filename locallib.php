@@ -1524,7 +1524,7 @@ function googlemeet_get_future_events() {
  *
  * @param int $weeks Staleness threshold in weeks.
  * @param int|null $now Reference timestamp (defaults to time()); injectable for tests.
- * @return array Array of stdClass {id, name, course, coursename, cmid, lastrecording, futurecount}.
+ * @return array Array of stdClass {id, name, course, coursename, cmid, creatoremail, lastrecording, futurecount}.
  */
 function googlemeet_get_stale_recurrences(int $weeks, ?int $now = null): array {
     global $DB;
@@ -1532,7 +1532,7 @@ function googlemeet_get_stale_recurrences(int $weeks, ?int $now = null): array {
     $now = $now ?? time();
     $moduleid = $DB->get_field('modules', 'id', ['name' => 'googlemeet'], MUST_EXIST);
 
-    $sql = "SELECT g.id, g.name, g.course, c.fullname AS coursename, cm.id AS cmid,
+    $sql = "SELECT g.id, g.name, g.course, g.creatoremail, c.fullname AS coursename, cm.id AS cmid,
                    (SELECT MAX(r.createdtime)
                       FROM {googlemeet_recordings} r
                      WHERE r.googlemeetid = g.id AND r.deleted = 0) AS lastrecording,
@@ -1562,12 +1562,19 @@ function googlemeet_get_stale_recurrences(int $weeks, ?int $now = null): array {
 }
 
 /**
- * Send the abandoned-recurrence alert to every site admin.
+ * Send the abandoned-recurrence alert.
+ *
+ * The alert goes to the Moodle user whose email matches the activity's
+ * creatoremail (the Google account that created the room). When no active
+ * user matches — unknown, deleted or suspended account — it falls back to
+ * every site admin, which is the pre-3.0.1 behaviour.
  *
  * @param stdClass $info A row returned by googlemeet_get_stale_recurrences().
  * @return void
  */
 function googlemeet_send_stale_alert(stdClass $info): void {
+    global $DB;
+
     $editurl = new moodle_url('/course/modedit.php', ['update' => $info->cmid]);
     $lastrec = $info->lastrecording
         ? userdate((int) $info->lastrecording, get_string('strftimedate', 'langconfig'))
@@ -1583,22 +1590,50 @@ function googlemeet_send_stale_alert(stdClass $info): void {
 
     $subject = get_string('stalerecurrence_subject', 'mod_googlemeet', $a);
 
-    foreach (get_admins() as $admin) {
-        $message = new \core\message\message();
-        $message->component = 'mod_googlemeet';
-        $message->name = 'stalerecurrence';
-        $message->userfrom = \core_user::get_noreply_user();
-        $message->userto = $admin;
-        $message->subject = $subject;
-        $message->fullmessage = get_string('stalerecurrence_body', 'mod_googlemeet', $a);
-        $message->fullmessageformat = FORMAT_PLAIN;
-        $message->fullmessagehtml = get_string('stalerecurrence_body_html', 'mod_googlemeet', $a);
-        $message->smallmessage = $subject;
-        $message->notification = 1;
-        $message->contexturl = $editurl->out(false);
-        $message->contexturlname = get_string('stalerecurrence_editlink', 'mod_googlemeet');
-        message_send($message);
+    $recipients = [];
+    if (!empty($info->creatoremail)) {
+        $owner = $DB->get_record('user', [
+            'email' => $info->creatoremail,
+            'deleted' => 0,
+            'suspended' => 0,
+        ]);
+        if ($owner) {
+            $recipients[] = $owner;
+        }
     }
+    if (empty($recipients)) {
+        $recipients = get_admins();
+    }
+
+    foreach ($recipients as $recipient) {
+        googlemeet_send_stale_alert_to_user($recipient, $subject, $a, $editurl);
+    }
+}
+
+/**
+ * Build and send a single abandoned-recurrence alert message.
+ *
+ * @param stdClass $user Recipient user record.
+ * @param string $subject Already-localised alert subject.
+ * @param stdClass $a Placeholder values shared by the subject/body strings.
+ * @param moodle_url $editurl Activity edit URL used as contexturl.
+ * @return void
+ */
+function googlemeet_send_stale_alert_to_user(stdClass $user, string $subject, stdClass $a, moodle_url $editurl): void {
+    $message = new \core\message\message();
+    $message->component = 'mod_googlemeet';
+    $message->name = 'stalerecurrence';
+    $message->userfrom = \core_user::get_noreply_user();
+    $message->userto = $user;
+    $message->subject = $subject;
+    $message->fullmessage = get_string('stalerecurrence_body', 'mod_googlemeet', $a);
+    $message->fullmessageformat = FORMAT_PLAIN;
+    $message->fullmessagehtml = get_string('stalerecurrence_body_html', 'mod_googlemeet', $a);
+    $message->smallmessage = $subject;
+    $message->notification = 1;
+    $message->contexturl = $editurl->out(false);
+    $message->contexturlname = get_string('stalerecurrence_editlink', 'mod_googlemeet');
+    message_send($message);
 }
 
 /**
