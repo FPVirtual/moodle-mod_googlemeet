@@ -144,14 +144,20 @@ class client {
     /**
      * Resolve the effective recording link access mode.
      *
-     * Reads the 'recordinglinkaccess' setting; when unset (upgraded sites) it
-     * derives the mode from the legacy 'makerecordingspublic' checkbox so existing
-     * installations keep their previous behaviour.
+     * 'domain' is the site default for this deployment: when the 'recordinglinkaccess'
+     * setting was never stored (get_config() returns false, e.g. a site upgraded through
+     * the web UI whose admin never saved the new setting) the mode is 'domain'. Only a
+     * value explicitly stored as '' ("Automatic (previous setting)") derives the mode from
+     * the legacy 'makerecordingspublic' checkbox.
      *
      * @return string One of 'private', 'anyone' or 'domain'.
      */
     public static function recording_link_access(): string {
-        $mode = (string)get_config('googlemeet', 'recordinglinkaccess');
+        $stored = get_config('googlemeet', 'recordinglinkaccess');
+        if ($stored === false) {
+            return 'domain';
+        }
+        $mode = (string)$stored;
         if ($mode === 'private' || $mode === 'anyone' || $mode === 'domain') {
             return $mode;
         }
