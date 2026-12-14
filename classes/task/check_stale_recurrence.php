@@ -32,8 +32,9 @@ require_once($CFG->dirroot . '/mod/googlemeet/locallib.php');
 /**
  * Weekly check that warns about abandoned googlemeet recurrences.
  *
- * The alert goes to the activity creator (resolved from creatoremail); site
- * admins are only notified as a fallback when no active user matches.
+ * The alert goes to the activity creator (resolved from creatoremail), else to
+ * the course teachers who can edit the activity; when nobody qualifies no alert
+ * is sent. Site admins are never notified for being admins.
  */
 class check_stale_recurrence extends \core\task\scheduled_task {
 
@@ -45,8 +46,8 @@ class check_stale_recurrence extends \core\task\scheduled_task {
     }
 
     /**
-     * Detect abandoned recurrences, notify the creator (or admins as fallback,
-     * respecting the re-notify window), and clear state for instances that
+     * Detect abandoned recurrences, notify the creator or the course teachers
+     * (respecting the re-notify window), and clear state for instances that
      * recovered.
      */
     public function execute() {
@@ -75,14 +76,33 @@ class check_stale_recurrence extends \core\task\scheduled_task {
 
         $stillstale = [];
         $sent = 0;
+        $norecipients = 0;
         foreach ($stale as $info) {
             $stillstale[(int) $info->id] = true;
             $last = get_config('googlemeet', 'stalealert_' . $info->id);
-            if ($last === false || (time() - (int) $last) > $renotifydays * DAYSECS) {
-                googlemeet_send_stale_alert($info);
-                set_config('stalealert_' . $info->id, time(), 'googlemeet');
-                $sent++;
+            if ($last !== false && (time() - (int) $last) <= $renotifydays * DAYSECS) {
+                continue; // Inside the re-notify window.
             }
+            try {
+                $count = googlemeet_send_stale_alert($info);
+            } catch (\Throwable $e) {
+                // Leave the state unmarked so next week's run retries this instance.
+                mtrace("  stale {$info->id}: alert failed: " . $e->getMessage());
+                continue;
+            }
+            if ($count > 0) {
+                $sent++;
+                mtrace("  stale {$info->id}: alert sent to {$count} user(s).");
+            } else {
+                $norecipients++;
+                mtrace("  stale {$info->id}: no recipients (no valid creator and no teacher who can edit it).");
+            }
+            // Mark the alert state even when nobody was notified. The re-notify window is the
+            // configured cadence for re-evaluating an abandoned recurrence: marking keeps that
+            // cadence (a teacher enrolled later is told at the next window, at most
+            // renotifydays away), keeps the hysteresis state machine below uniform, and avoids
+            // repeating the "no recipients" trace for the same orphan activity every week.
+            set_config('stalealert_' . $info->id, time(), 'googlemeet');
         }
 
         // Re-arm with hysteresis: the alert state is only cleared once the instance has
@@ -128,6 +148,7 @@ class check_stale_recurrence extends \core\task\scheduled_task {
             }
         }
 
-        mtrace('mod_googlemeet stale recurrence check: ' . count($stale) . ' stale, ' . $sent . ' notified.');
+        mtrace('mod_googlemeet stale recurrence check: ' . count($stale) . ' stale, ' . $sent . ' notified, '
+            . $norecipients . ' without recipients.');
     }
 }

@@ -1562,18 +1562,71 @@ function googlemeet_get_stale_recurrences(int $weeks, ?int $now = null): array {
 }
 
 /**
- * Send the abandoned-recurrence alert.
+ * Resolve who must receive the abandoned-recurrence alert of an activity.
  *
- * The alert goes to the Moodle user whose email matches the activity's
- * creatoremail (the Google account that created the room). When no active
- * user matches — unknown, deleted or suspended account — it falls back to
- * every site admin, which is the pre-3.0.1 behaviour.
+ * Order (3.0.2): the activity creator — an active (not deleted, not suspended) user whose email
+ * matches creatoremail and who can still edit the activity (moodle/course:manageactivities in
+ * the module context); if no such user exists, the actively enrolled users of the course who
+ * can edit the activity. Nobody is ever chosen just for being a site admin: when neither path
+ * yields a recipient the result is empty and no alert is sent.
  *
  * @param stdClass $info A row returned by googlemeet_get_stale_recurrences().
- * @return void
+ * @return stdClass[] Recipient user records keyed by user id (may be empty).
  */
-function googlemeet_send_stale_alert(stdClass $info): void {
+function googlemeet_get_stale_alert_recipients(stdClass $info): array {
     global $DB;
+
+    $context = context_module::instance((int) $info->cmid, IGNORE_MISSING);
+    if (!$context) {
+        return [];
+    }
+    $capability = 'moodle/course:manageactivities';
+
+    // A) The creator. Several accounts may share the email (Moodle allows it unless
+    // allowaccountssameemail is off), so take every active match and keep the first that
+    // can edit the activity; get_record() would emit a debugging notice on duplicates.
+    // $doanything = false: the capability must come from a real role in this course, not from
+    // the site-admin bypass, so an admin whose email matches is not alerted for being an admin.
+    $email = trim((string) ($info->creatoremail ?? ''));
+    if ($email !== '') {
+        $select = $DB->sql_equal('email', ':email', false) . ' AND deleted = 0 AND suspended = 0';
+        $candidates = $DB->get_records_select('user', $select, ['email' => $email], 'id ASC');
+        foreach ($candidates as $candidate) {
+            if (has_capability($capability, $context, $candidate, false)) {
+                return [$candidate->id => $candidate];
+            }
+        }
+    }
+
+    // B) The course teachers who can edit the activity. Only users with an active enrolment
+    // count ($onlyactive = true), so a site admin — who holds the capability everywhere —
+    // cannot slip in unless actually enrolled in the course.
+    $recipients = [];
+    foreach (get_enrolled_users($context, $capability, 0, 'u.*', null, 0, 0, true) as $user) {
+        if (empty($user->suspended) && empty($user->deleted)) {
+            $recipients[$user->id] = $user;
+        }
+    }
+
+    // C) Nobody: the caller sends nothing.
+    return $recipients;
+}
+
+/**
+ * Send the abandoned-recurrence alert.
+ *
+ * Recipients come from googlemeet_get_stale_alert_recipients(): the activity creator, else the
+ * course teachers who can edit the activity, else nobody. Site admins are never notified as a
+ * fallback.
+ *
+ * @param stdClass $info A row returned by googlemeet_get_stale_recurrences().
+ * @return int Number of messages actually sent (0 when nobody can act on the alert).
+ */
+function googlemeet_send_stale_alert(stdClass $info): int {
+    $recipients = googlemeet_get_stale_alert_recipients($info);
+    if (!$recipients) {
+        return 0;
+    }
 
     $editurl = new moodle_url('/course/modedit.php', ['update' => $info->cmid]);
     $lastrec = $info->lastrecording
@@ -1590,24 +1643,13 @@ function googlemeet_send_stale_alert(stdClass $info): void {
 
     $subject = get_string('stalerecurrence_subject', 'mod_googlemeet', $a);
 
-    $recipients = [];
-    if (!empty($info->creatoremail)) {
-        $owner = $DB->get_record('user', [
-            'email' => $info->creatoremail,
-            'deleted' => 0,
-            'suspended' => 0,
-        ]);
-        if ($owner) {
-            $recipients[] = $owner;
+    $sent = 0;
+    foreach ($recipients as $recipient) {
+        if (googlemeet_send_stale_alert_to_user($recipient, $subject, $a, $editurl)) {
+            $sent++;
         }
     }
-    if (empty($recipients)) {
-        $recipients = get_admins();
-    }
-
-    foreach ($recipients as $recipient) {
-        googlemeet_send_stale_alert_to_user($recipient, $subject, $a, $editurl);
-    }
+    return $sent;
 }
 
 /**
@@ -1617,9 +1659,9 @@ function googlemeet_send_stale_alert(stdClass $info): void {
  * @param string $subject Already-localised alert subject.
  * @param stdClass $a Placeholder values shared by the subject/body strings.
  * @param moodle_url $editurl Activity edit URL used as contexturl.
- * @return void
+ * @return bool True when the message was sent.
  */
-function googlemeet_send_stale_alert_to_user(stdClass $user, string $subject, stdClass $a, moodle_url $editurl): void {
+function googlemeet_send_stale_alert_to_user(stdClass $user, string $subject, stdClass $a, moodle_url $editurl): bool {
     $message = new \core\message\message();
     $message->component = 'mod_googlemeet';
     $message->name = 'stalerecurrence';
@@ -1633,7 +1675,7 @@ function googlemeet_send_stale_alert_to_user(stdClass $user, string $subject, st
     $message->notification = 1;
     $message->contexturl = $editurl->out(false);
     $message->contexturlname = get_string('stalerecurrence_editlink', 'mod_googlemeet');
-    message_send($message);
+    return message_send($message) !== false;
 }
 
 /**

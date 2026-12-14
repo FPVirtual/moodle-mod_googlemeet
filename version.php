@@ -25,7 +25,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'mod_googlemeet';
-$plugin->release = '3.0.1';
-$plugin->version = 2026112300; // Stale-recurrence alert goes to the activity creator (admins as fallback).
+$plugin->release = '3.0.2';
+$plugin->version = 2026121500; // Teacher alerts never fall back to site admins; port prod 2.29.5 recordinglinkaccess default.
 $plugin->requires = 2022041900; // Moodle 4.0.
 $plugin->maturity = MATURITY_STABLE;

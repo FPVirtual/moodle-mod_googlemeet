@@ -69,3 +69,62 @@
 - [ ] Vigilar la bandeja de soporte: avisos `autosyncfailed` que correspondan a sesiones realmente
       no grabadas (falso positivo = Google publicó tarde >72 h).
 - [ ] Marcar en `es/tareas-backlog.md` cada punto como resuelto cuando se valide.
+
+---
+
+# 3.0.2 — avisos sin fallback a administradores (`2026121500`)
+
+**Regla:** ningún aviso del plugin se envía a los administradores del sitio por ser administradores.
+Si nadie en el curso puede solucionarlo, no se envía nada (solo traza `mtrace`).
+
+## 7. Pruebas automáticas (PHPUnit)
+
+Ejecutado el 2026-12-14 en Docker (Moodle 5.0.12, PHP 8.3, PostgreSQL 17, PHPUnit 11.5) con el
+`phpunit.xml` del plugin (`failOnWarning` + `failOnDeprecation`):
+
+- [x] `stale_recurrence_test` + `autosync_alert_test`: 22 tests, 77 aserciones, todo en verde.
+- [x] Aviso de recurrencia abandonada (`googlemeet_send_stale_alert`):
+  - [x] creador válido (correo = `creatoremail`, activo, profesor con edición) → solo él (1 mensaje);
+  - [x] coincidencia de correo sin distinguir mayúsculas;
+  - [x] varios usuarios con el mismo correo → el que puede editar la actividad, sin `debugging`;
+  - [x] creador suspendido o borrado → profesorado del curso que puede editar (no el profesor sin edición, no el alumnado);
+  - [x] creador sin permisos en el curso (alumno, no matriculado, correo desconocido o vacío) → profesorado del curso;
+  - [x] profesorado con cuenta suspendida o matrícula suspendida → no cuenta;
+  - [x] nadie → 0 mensajes; un administrador no matriculado **nunca** recibe, ni siquiera si su correo es el `creatoremail`;
+  - [x] módulo inexistente → 0 mensajes.
+- [x] Tarea `check_stale_recurrence`: avisa al profesorado (nunca al admin), respeta la ventana de reaviso;
+      sin destinatarios registra `stale <id>: no recipients`, marca `stalealert_<id>` igualmente y el
+      profesor matriculado después recibe el aviso en la siguiente ventana.
+- [x] `notify_no_recording` (autosync): sin profesorado activo con `mod/googlemeet:syncgoogledrive` → 0 mensajes;
+      con profesor activo → solo él; el admin nunca.
+- [x] Corregido el test de parpadeo (`test_task_flicker_back_to_stale_does_not_realert_immediately`), que
+      fallaba en la rama porque comprobaba sobre un *sink* de mensajes sin vaciar.
+- [ ] Suite completa: 162 tests; **13 errores + 3 fallos ajenos a 3.0.2** (`client_test`,
+      `folder_primary_matching_test`: «unexpected database modification / change of $USER», slots de eventos,
+      zona horaria del nombre de la grabación). Son idénticos en `aeef120` sin estos cambios: revisar aparte
+      antes del release.
+
+## 8. Verificación manual en preproducción
+
+- [ ] Actividad stale cuyo creador está activo y es profesor con edición: llega 1 aviso solo a él.
+- [ ] Actividad stale con el creador **suspendido** (caso real: 9 de 55 en producción): el aviso llega al
+      profesorado con edición del curso y a ningún administrador.
+- [ ] Actividad stale en un curso sin profesorado activo: no llega nada; en el log del cron aparece
+      `stale <id>: no recipients` y el resumen `... N without recipients`.
+- [ ] Comprobar en `mdl_config_plugins` que `stalealert_<id>` se marca también en el caso anterior.
+- [ ] Autosync que se rinde en una actividad sin profesorado activo: no hay aviso `autosyncfailed`
+      y el cron muestra «no-recording alert has no recipients».
+- [ ] Revisar en *Administración → Plugins → Google Meet* los textos de «Avisos de recurrencia abandonada» (es/en).
+- [ ] Tras actualizar, confirmar en la bandeja de los administradores que **no** llegan más avisos
+      «Recurrencia de Google Meet posiblemente abandonada».
+
+## 9. Checklist de release 3.0.2
+
+- [x] Portado de producción 2.29.5: `recordinglinkaccess` por defecto `domain` y comentario en `settings.php`.
+- [ ] **Diff completo** de `mod/googlemeet` de producción contra la rama: no se ha podido hacer (no hay copia del
+      árbol de producción en la máquina de desarrollo). Pedir la copia y diffear.
+- [ ] Portar las **3 líneas añadidas al `README.md` en producción** (contenido desconocido sin la copia).
+- [x] `version.php`: 3.0.2, `2026121500` > producción `2026102700` > rama anterior `2026112300`. Sin cambios de esquema.
+- [x] Changelog 3.0.2 en el README.
+- [ ] Tras el despliegue, al ser nueva la versión, revisar la página «Nuevos ajustes» si aparece
+      `recordinglinkaccess` y confirmar que queda en `domain`.

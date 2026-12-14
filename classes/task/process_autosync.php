@@ -454,8 +454,9 @@ class process_autosync extends \core\task\scheduled_task {
      * Ported from upstream QA-03 (NOT-05).
      *
      * Recipients are the users enrolled (active) in the course who can sync recordings
-     * (mod/googlemeet:syncgoogledrive, i.e. editing teachers); site admins only when nobody
-     * qualifies. Sent once per session: the event is closed right after.
+     * (mod/googlemeet:syncgoogledrive, i.e. editing teachers). When nobody qualifies nothing is
+     * sent — site admins are never a fallback. Sent once per session: the event is closed
+     * right after.
      *
      * @param \stdClass $googlemeet Activity record.
      * @param \stdClass $event Event row (eventid or id, eventdate).
@@ -477,7 +478,9 @@ class process_autosync extends \core\task\scheduled_task {
             }
         }
         if (!$recipients) {
-            $recipients = get_admins();
+            // Never fall back to site admins (3.0.2): nobody in the course can act on it.
+            mtrace("  googlemeet {$googlemeet->id}: no-recording alert has no recipients (no active teacher can sync).");
+            return 0;
         }
 
         $course = $DB->get_record('course', ['id' => $cm->course], 'id, fullname', IGNORE_MISSING);
