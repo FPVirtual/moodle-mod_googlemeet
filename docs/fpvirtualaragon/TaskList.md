@@ -125,13 +125,14 @@ Ejecutado el 2026-12-14 en Docker (Moodle 5.0.12, PHP 8.3, PostgreSQL 17, PHPUni
       `''` guardado explícitamente sigue respetando el interruptor antiguo. Test `recording_link_access_test`
       (3 tests en verde, 2026-12-14).
 - [x] `git diff 9f8c7c0..HEAD -- settings.php`: ninguna línea quita `domain` del valor por defecto (solo `''` → `'domain'`).
-- [ ] Aplicar `googlemeet-prod-2.29.5.patch` (`git apply --3way`; version.php → la de la rama; README → conservar
-      2.29.5 y 3.0.x): el parche no estaba disponible en la máquina de desarrollo.
+- [x] Aplicado `googlemeet-prod-2.29.5.patch` (`git apply --3way`): version.php → la de la rama (`2026121500`);
+      README → entradas 3.0.x + 2.29.5; settings.php → comentario de producción verbatim. Comprobado contra
+      `9f8c7c0` + parche: bloque `recordinglinkaccess` idéntico a producción y entrada 2.29.5 del README idéntica.
 - [ ] En preproducción, con `recordinglinkaccess` borrado de `mdl_config_plugins`, sincronizar y comprobar que
       la grabación queda compartida con el dominio (no «cualquiera con el enlace»).
 - [x] `db/access.php`: sin cambios de capacidades.
-- [ ] Diff de producción: según el equipo, el parche `googlemeet-prod-2.29.5.patch` (`git diff HEAD` en
-      producción, sobre `9f8c7c0`) es la única diferencia de código; incluye las 3 líneas del `README.md`.
+- [x] Diff de producción: el parche `googlemeet-prod-2.29.5.patch` (`git diff HEAD` en producción, sobre
+      `9f8c7c0`, sin commits locales) es la única diferencia de código, y está integrado (incluidas las 3 líneas del `README.md`).
 - [x] `version.php`: 3.0.2, `2026121500` > producción `2026102700` > rama anterior `2026112300`. Sin cambios de esquema.
 - [x] Changelog 3.0.2 en el README.
 - [ ] Tras el despliegue, al ser nueva la versión, revisar la página «Nuevos ajustes» si aparece

@@ -204,6 +204,9 @@ Major release that works off three production pain points from the support backl
 - New unit tests in `tests/sync_log_test.php` (log write/purge + the admin status queries).
 - Release version `2026110300` is strictly greater than the production floor `2026101601` and than the previous release `2026101800`.
 
+### Version 2.29.5 (2026-10-27) — version 2026102700
+- **"Recording link access" default is now `domain`** (`settings.php`): new/unsaved sites grant Drive read access to the owner's Google Workspace domain by default instead of keeping the legacy `makerecordingspublic` switch behaviour. Sites where the setting was explicitly stored keep their stored value.
+
 ### Version 2.29.4 (2026-10-20) — version 2026101800
 Teacher-renamed recording titles now survive sync. Every sync used to revert custom names (e.g. "Tema 3: evaluación y criterios") back to the auto-generated Drive filename, because the rename-propagation block in `sync_recordings()` could not tell a teacher-customised title apart from a stale auto-imported one.
 

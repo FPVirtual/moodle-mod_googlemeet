@@ -175,9 +175,9 @@ if ($ADMIN->fulltree) {
     // Who can open synced recordings through the Google Drive link. 'domain' grants read
     // access to every account of the Drive owner's Google Workspace domain so enrolled
     // students in that domain can play the embedded recording without publishing it on
-    // the internet. 'domain' is the site default for this deployment; sites that never saved
-    // the setting get it, and the legacy 'makerecordingspublic' switch is only honoured where
-    // the setting was explicitly stored.
+    // the internet. 'domain' is the site default for this deployment; sites that never
+    // saved the setting get it, and the legacy 'makerecordingspublic' switch is only
+    // honoured where the setting was explicitly stored.
     $settings->add(new admin_setting_configselect(
         'googlemeet/recordinglinkaccess',
         get_string('recordinglinkaccess', 'googlemeet'),
