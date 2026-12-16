@@ -133,12 +133,21 @@ function googlemeet_handle_view_actions($googlemeet, $cm, $course) {
 /**
  * Let auto-sync retry exhausted events after a teacher manually syncs the activity.
  *
+ * Only sessions still inside their retry window are reopened (3.0.3): the first due time
+ * (eventdate + duration + autosynchours) must be less than autosync_policy::RETRY_WINDOW_SECONDS
+ * ago. Older sessions are never reopened — reopening them made the next auto-sync tick give up
+ * on them at once and re-send the "no recording" alert for every past session after each
+ * manual sync (production incident of 2026-12-14/16). Sessions whose no-recording alert was
+ * already handled are never reopened either.
+ *
  * @param int $googlemeetid Activity instance id.
+ * @param int|null $now Reference time (defaults to time()); injectable for tests.
  * @return int Number of events reset.
  */
-function googlemeet_reset_exhausted_autosync_events(int $googlemeetid): int {
+function googlemeet_reset_exhausted_autosync_events(int $googlemeetid, ?int $now = null): int {
     global $DB;
 
+    $now = $now ?? time();
     $max = (int)get_config('googlemeet', 'maxsyncattempts');
     if ($max < 1) {
         $max = 1;
@@ -149,11 +158,20 @@ function googlemeet_reset_exhausted_autosync_events(int $googlemeetid): int {
     // syncattempts >= max (success can too on the final attempt, but reopening those
     // is harmless: the sync is idempotent and the event re-closes on the next tick).
     // Reopening requires autosynced = 0 or the due-events query never selects them.
-    $eventids = $DB->get_fieldset_select(
-        'googlemeet_events',
-        'id',
-        'googlemeetid = :googlemeetid AND autosynced <> 0 AND syncattempts >= :maxattempts',
-        ['googlemeetid' => $googlemeetid, 'maxattempts' => $max]
+    $eventids = $DB->get_fieldset_sql(
+        "SELECT ge.id
+           FROM {googlemeet_events} ge
+           JOIN {googlemeet} gm ON gm.id = ge.googlemeetid
+          WHERE ge.googlemeetid = :googlemeetid
+            AND ge.autosynced <> 0
+            AND ge.syncattempts >= :maxattempts
+            AND ge.noreconotified = 0
+            AND (ge.eventdate + ge.duration + (gm.autosynchours * 3600)) > :cutoff",
+        [
+            'googlemeetid' => $googlemeetid,
+            'maxattempts' => $max,
+            'cutoff' => $now - \mod_googlemeet\local\autosync_policy::RETRY_WINDOW_SECONDS,
+        ]
     );
 
     if (empty($eventids)) {

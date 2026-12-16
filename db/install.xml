@@ -51,6 +51,7 @@
         <FIELD NAME="autosynced" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Timestamp when this event was auto-synced with Google Drive. 0 = not yet."/>
         <FIELD NAME="syncattempts" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Number of auto-sync attempts made for this event by the process_autosync task."/>
         <FIELD NAME="nextsyncattempt" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Unix timestamp of the next scheduled auto-sync retry. 0 = first attempt governed by the autosynchours rule."/>
+        <FIELD NAME="noreconotified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Timestamp when the auto-sync no-recording alert for this session was handled (sent or deliberately skipped). 0 = not yet. Never reset: the alert is sent at most once per session."/>
       </FIELDS>
       <KEYS>
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>

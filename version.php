@@ -25,7 +25,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'mod_googlemeet';
-$plugin->release = '3.0.2';
-$plugin->version = 2026121500; // Teacher alerts never fall back to site admins; port prod 2.29.5 recordinglinkaccess default.
+$plugin->release = '3.0.3';
+$plugin->version = 2026121600; // Autosync no-recording alert: windowed reset, recording check, once per session.
 $plugin->requires = 2022041900; // Moodle 4.0.
 $plugin->maturity = MATURITY_STABLE;

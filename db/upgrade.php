@@ -530,5 +530,22 @@ function xmldb_googlemeet_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026110300, 'googlemeet');
     }
 
+    if ($oldversion < 2026121600) {
+        // 3.0.3: persistent "no-recording alert handled" mark, so the auto-sync alert goes out at
+        // most once per session even if the session is reopened later.
+        $table = new xmldb_table('googlemeet_events');
+        $field = new xmldb_field('noreconotified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0',
+            'nextsyncattempt');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        // Data migration: no session that predates this upgrade may alert again (see upgradelib).
+        require_once(__DIR__ . '/upgradelib.php');
+        googlemeet_upgrade_mark_past_autosync_sessions(time());
+
+        upgrade_mod_savepoint(true, 2026121600, 'googlemeet');
+    }
+
     return true;
 }

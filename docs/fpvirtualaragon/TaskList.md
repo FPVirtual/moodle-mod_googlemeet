@@ -137,3 +137,38 @@ Ejecutado el 2026-12-14 en Docker (Moodle 5.0.12, PHP 8.3, PostgreSQL 17, PHPUni
 - [x] Changelog 3.0.2 en el README.
 - [ ] Tras el despliegue, al ser nueva la versión, revisar la página «Nuevos ajustes» si aparece
       `recordinglinkaccess` y confirmar que queda en `domain`.
+
+---
+
+# 3.0.3 — avalancha de avisos «autosyncfailed» (`2026121600`)
+
+## 10. Pruebas automáticas (PHPUnit)
+
+Ejecutado el 2026-12-16 en Docker (Moodle 5.0, PHP 8.3, PostgreSQL 17, PHPUnit 11.5, `failOnWarning` + `failOnDeprecation`):
+
+- [x] `autosync_avalanche_test` (9 tests), junto con `autosync_alert_test`, `stale_recurrence_test`, `soft_delete_test`,
+      `recording_link_access_test` y `sync_log_test`: 53 tests en verde.
+- [x] Sync manual sobre una sala con sesiones antiguas agotadas → no se reabren; ningún aviso.
+- [x] Límite de la ventana: agotada a 71 h → se reabre; a 73 h → no; ya avisada → no.
+- [x] Sesión con la grabación ya importada (en la ventana y fuera de ella) → se cierra como `success`, 0 mensajes.
+- [x] Una grabación borrada (papelera) o de otra sesión no cuenta; la franja se corta en la sesión siguiente.
+- [x] Sesión sin grabación al agotarse la ventana → exactamente 1 mensaje por profesor (nunca al admin);
+      después, reset + tick → 0, y reapertura forzada + tick → 0 (marca persistente).
+- [x] Sesión evaluada por primera vez ya fuera de la ventana (reabierta por la 3.0.2) → se cierra sin aviso.
+- [x] Regresión: una grabación tardía dentro de la ventana (fin + 20 h) se sigue importando.
+- [x] Migración: marca las cerradas con primer vencimiento pasado y las abiertas fuera de la ventana; no toca el resto.
+- [x] Comprobación de mutantes: al reintroducir cada causa (reset sin ventana, sin comprobar la grabación, sin marca),
+      falla exactamente el test correspondiente.
+
+## 11. Despliegue y verificación en producción
+
+- [ ] Antes de actualizar: anotar `SELECT COUNT(*) FROM mdl_googlemeet_events WHERE autosynced = 0 AND syncattempts = 0
+      AND eventdate < UNIX_TIMESTAMP() - 3*86400;` (sesiones reabiertas por syncs manuales).
+- [ ] Actualizar (`php admin/cli/upgrade.php`): el paso `2026121600` crea `noreconotified` y marca el histórico.
+      Comprobar `SELECT COUNT(*) FROM mdl_googlemeet_events WHERE noreconotified > 0;`.
+- [ ] Hacer un sync manual en una sala con sesiones antiguas y verificar en el siguiente tick del cron que no sale
+      ningún «no-recording alert sent».
+- [ ] Vigilar 48 h el cron: los «giving up» deben ir seguidos de un único aviso o de «already sent» / «never attempted».
+- [ ] Reactivar el canal email de `autosyncfailed` (desactivado como mitigación) solo cuando lo anterior esté verificado.
+      **No usar «locked»** en las preferencias del proveedor: en Moodle 4.5.12 bloquear un canal lo fuerza.
+- [ ] Confirmar que 2026121600 > versión en producción (2026121500).

@@ -74,7 +74,8 @@ class backup_googlemeet_activity_structure_step extends backup_activity_structur
             'timemodified',
             'autosynced',
             'syncattempts',
-            'nextsyncattempt'
+            'nextsyncattempt',
+            'noreconotified'
         ]);
 
         // The recording transcript is participant-derived personal data, so it is only included
