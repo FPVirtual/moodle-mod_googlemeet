@@ -284,7 +284,7 @@ Puede que Google tardara más de lo habitual en procesar la grabación, o que la
 Revisa la actividad y, si la grabación debería existir, usa «Sincronizar con Google Drive» manualmente:
 {$a->url}';
 $string['maxsyncattempts'] = 'Intentos máximos de sincronización';
-$string['maxsyncattempts_desc'] = 'Número mínimo de intentos que se registran cuando la auto-sincronización se rinde en una sesión sin grabación (la rendición la gobierna una ventana de reintento de 72 horas tras la primera hora prevista, para dar tiempo a que Google termine de procesar la grabación). Relevante sobre todo para reabrir sesiones tras una sincronización manual.';
+$string['maxsyncattempts_desc'] = 'Número mínimo de intentos que se registran cuando la auto-sincronización se rinde en una sesión sin grabación (la rendición la gobierna una ventana de reintento de 48 horas tras la primera hora prevista, para dar tiempo a que Google termine de procesar la grabación). Relevante sobre todo para reabrir sesiones tras una sincronización manual.';
 $string['syncretryinterval'] = 'Intervalo entre reintentos (segundos)';
 $string['syncretryinterval_desc'] = 'Segundos a esperar entre dos intentos fallidos de auto-sincronización del mismo evento. Mínimo 60.';
 $string['process_autosync_task'] = 'Auto-sincronizar grabaciones de Google Meet tras finalizar las sesiones';

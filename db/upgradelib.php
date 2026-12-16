@@ -36,7 +36,7 @@ defined('MOODLE_INTERNAL') || die();
  * no-recording alert again. Marked (googlemeet_events.noreconotified = $now), nothing deleted:
  *   - closed sessions (autosynced <> 0) whose first due time (eventdate + duration +
  *     autosynchours * 3600) is before $now;
- *   - open sessions already outside the 72h retry window: in production these are the sessions
+ *   - open sessions already outside the 48h retry window: in production these are the sessions
  *     a manual sync reopened, which the next tick would otherwise give up on and alert about.
  * Open sessions still inside their window are left alone and keep their normal life cycle.
  *
@@ -46,7 +46,7 @@ defined('MOODLE_INTERNAL') || die();
 function googlemeet_upgrade_mark_past_autosync_sessions(int $now): int {
     global $DB;
 
-    $retrywindow = 72 * 3600; // Frozen copy of autosync_policy::RETRY_WINDOW_SECONDS at 3.0.3.
+    $retrywindow = 48 * 3600; // Frozen copy of autosync_policy::RETRY_WINDOW_SECONDS at 3.0.3.
 
     $ids = $DB->get_fieldset_sql(
         "SELECT ge.id

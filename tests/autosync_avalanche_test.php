@@ -258,8 +258,8 @@ final class autosync_avalanche_test extends \advanced_testcase {
 
     public function test_reset_window_boundary(): void {
         $now = time();
-        $inside = $this->add_event($this->start_due_hours_ago(71), ['autosynced' => $now, 'syncattempts' => 3]);
-        $outside = $this->add_event($this->start_due_hours_ago(73), ['autosynced' => $now, 'syncattempts' => 3]);
+        $inside = $this->add_event($this->start_due_hours_ago(47), ['autosynced' => $now, 'syncattempts' => 3]);
+        $outside = $this->add_event($this->start_due_hours_ago(49), ['autosynced' => $now, 'syncattempts' => 3]);
         $notified = $this->add_event($this->start_due_hours_ago(5),
             ['autosynced' => $now, 'syncattempts' => 3, 'noreconotified' => $now]);
 
@@ -371,7 +371,7 @@ final class autosync_avalanche_test extends \advanced_testcase {
         global $DB;
         $eventdate = $this->start_due_hours_ago(30);
         $id = $this->add_event($eventdate, ['syncattempts' => 9]);
-        // Drive publishes the recording late (end + 20h), still inside the 72h window.
+        // Drive publishes the recording late (end + 20h), still inside the 48h window.
         $this->task->fake->pending = [$eventdate + self::DURATION + 20 * HOURSECS];
 
         $sink = $this->redirectMessages();

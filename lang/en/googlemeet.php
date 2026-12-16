@@ -281,7 +281,7 @@ Google may have taken longer than usual to process the recording, or the meeting
 Check the activity and, if the recording should exist, use "Sync with Google Drive" manually:
 {$a->url}';
 $string['maxsyncattempts'] = 'Max sync attempts';
-$string['maxsyncattempts_desc'] = 'Minimum attempt count recorded when auto-sync gives up on a session without a recording (the give-up itself is governed by a 72-hour retry window after the first due time, so Google has time to finish processing the recording). Mainly relevant for re-opening sessions after a manual sync.';
+$string['maxsyncattempts_desc'] = 'Minimum attempt count recorded when auto-sync gives up on a session without a recording (the give-up itself is governed by a 48-hour retry window after the first due time, so Google has time to finish processing the recording). Mainly relevant for re-opening sessions after a manual sync.';
 $string['syncretryinterval'] = 'Retry interval (seconds)';
 $string['syncretryinterval_desc'] = 'Seconds to wait between two failed auto-sync attempts for the same event. Minimum 60.';
 $string['process_autosync_task'] = 'Auto-sync Google Meet recordings after sessions end';

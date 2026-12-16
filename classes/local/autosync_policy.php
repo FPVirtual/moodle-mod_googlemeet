@@ -30,10 +30,11 @@ class autosync_policy {
 
     /**
      * @var int How long 'no recordings yet' retries keep going after the first due time.
-     *          72h covers Google's processing of long recordings without retrying forever.
+     *          48h (3.0.3; 72h before) covers Google's processing of long recordings without
+     *          retrying for days, and keeps manual-sync reopening limited to the last two days.
      *          A session whose first due time is older than this is never reopened.
      */
-    public const RETRY_WINDOW_SECONDS = 72 * 3600;
+    public const RETRY_WINDOW_SECONDS = 48 * 3600;
 
     /**
      * @var int A recording may start up to this long before the scheduled session start

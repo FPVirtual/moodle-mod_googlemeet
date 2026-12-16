@@ -149,7 +149,7 @@ Ejecutado el 2026-12-16 en Docker (Moodle 5.0, PHP 8.3, PostgreSQL 17, PHPUnit 1
 - [x] `autosync_avalanche_test` (9 tests), junto con `autosync_alert_test`, `stale_recurrence_test`, `soft_delete_test`,
       `recording_link_access_test` y `sync_log_test`: 53 tests en verde.
 - [x] Sync manual sobre una sala con sesiones antiguas agotadas → no se reabren; ningún aviso.
-- [x] Límite de la ventana: agotada a 71 h → se reabre; a 73 h → no; ya avisada → no.
+- [x] Límite de la ventana (48 h desde 3.0.3): agotada a 47 h → se reabre; a 49 h → no; ya avisada → no.
 - [x] Sesión con la grabación ya importada (en la ventana y fuera de ella) → se cierra como `success`, 0 mensajes.
 - [x] Una grabación borrada (papelera) o de otra sesión no cuenta; la franja se corta en la sesión siguiente.
 - [x] Sesión sin grabación al agotarse la ventana → exactamente 1 mensaje por profesor (nunca al admin);
@@ -162,8 +162,10 @@ Ejecutado el 2026-12-16 en Docker (Moodle 5.0, PHP 8.3, PostgreSQL 17, PHPUnit 1
 
 ## 11. Despliegue y verificación en producción
 
+- [ ] Avisar al profesorado/soporte: la ventana de reintento baja de 72 h a 48 h; una grabación publicada
+      por Drive más tarde ya no entra sola (el sync manual sí la importa).
 - [ ] Antes de actualizar: anotar `SELECT COUNT(*) FROM mdl_googlemeet_events WHERE autosynced = 0 AND syncattempts = 0
-      AND eventdate < UNIX_TIMESTAMP() - 3*86400;` (sesiones reabiertas por syncs manuales).
+      AND eventdate < UNIX_TIMESTAMP() - 2*86400;` (sesiones reabiertas por syncs manuales).
 - [ ] Actualizar (`php admin/cli/upgrade.php`): el paso `2026121600` crea `noreconotified` y marca el histórico.
       Comprobar `SELECT COUNT(*) FROM mdl_googlemeet_events WHERE noreconotified > 0;`.
 - [ ] Hacer un sync manual en una sala con sesiones antiguas y verificar en el siguiente tick del cron que no sale
