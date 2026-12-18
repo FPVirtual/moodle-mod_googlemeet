@@ -276,10 +276,12 @@ $string['adminstatus_status_retry'] = 'Reintentando';
 $string['adminstatus_status_exhausted'] = 'Rendida';
 $string['adminstatus_status_error'] = 'Error';
 $string['never'] = 'Nunca';
+$string['autosyncfailed_enabled'] = 'Avisar al profesorado cuando la auto-sincronización no encuentra grabación';
+$string['autosyncfailed_enabled_desc'] = 'En las actividades con auto-sincronización (horas de auto-sincronización distintas de 0), envía el aviso «No se encontró ninguna grabación» (popup y email) al profesorado que puede sincronizar la actividad cuando, 6 horas después de la hora de auto-sincronización de la sesión, sigue sin haber grabación de esa sesión y nadie ha sincronizado la actividad manualmente desde que terminó la sesión. Como máximo una vez por sesión. Desmárcalo para dejar de enviar este aviso; la auto-sincronización sigue funcionando igual.';
 $string['autosyncfailed_subject'] = 'No se encontró ninguna grabación: {$a->name} ({$a->date})';
-$string['autosyncfailed_body'] = 'La sincronización automática de grabaciones de Google Drive se rindió en la sesión «{$a->name}» (curso: {$a->course}) celebrada el {$a->date} tras {$a->attempts} intento(s): no se encontró ninguna grabación en Drive.
+$string['autosyncfailed_body'] = 'La sesión «{$a->name}» (curso: {$a->course}) celebrada el {$a->date} sigue sin grabación en Moodle {$a->noticehours} horas después de su hora de sincronización automática, y nadie ha sincronizado la actividad manualmente desde que terminó la sesión.
 
-Puede que Google tardara más de lo habitual en procesar la grabación, o que la reunión no se grabara.
+Puede que Google esté tardando más de lo habitual en procesar la grabación, o que la reunión no se grabara. La sincronización automática seguirá buscando en Google Drive hasta {$a->windowhours} horas después de esa hora de sincronización.
 
 Revisa la actividad y, si la grabación debería existir, usa «Sincronizar con Google Drive» manualmente:
 {$a->url}';

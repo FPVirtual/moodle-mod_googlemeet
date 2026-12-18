@@ -183,3 +183,20 @@ Ejecutado el 2026-12-16 en Docker (Moodle 5.0, PHP 8.3, PostgreSQL 17, PHPUnit 1
       Tras desplegar, comprobar `SELECT value FROM mdl_config_plugins WHERE plugin = 'googlemeet' AND name = 'stalerecurrence_enabled';`
       y, si vale `1`, desmarcar «Activar avisos de recurrencia abandonada» o ejecutar
       `php admin/cli/cfg.php --component=googlemeet --name=stalerecurrence_enabled --set=0`.
+
+## 13. Aviso «autosyncfailed» a las 6 horas (3.0.3)
+
+- [x] Solo en actividades con `autosynchours` > 0 (con 0 no hay auto-sincronización ni aviso): test
+      `test_activity_with_autosync_hours_zero_never_notifies`.
+- [x] El aviso se decide 6 h después de la hora de auto-sincronización (fin + `autosynchours`), no antes; el
+      reintento previo se adelanta a ese momento (`test_no_notice_before_the_notice_point_and_retry_capped_to_it`).
+- [x] Sin grabación y sin sync manual → 1 aviso por profesor; los reintentos siguen hasta 48 h y al rendirse no
+      sale otro (`test_notice_at_six_hours_once_per_teacher_retries_continue_and_never_again`).
+- [x] Cualquier sync manual desde el fin de la sesión, aunque no encuentre nada, evita el aviso
+      (`test_manual_sync_since_session_end_suppresses_notice_whatever_its_result`); una anterior al fin de la
+      sesión o las ejecuciones del autosync no cuentan.
+- [x] Ajuste «Avisar al profesorado cuando la auto-sincronización no encuentra grabación» (activado por defecto):
+      desactivado no se envía nada y reactivarlo no avisa de sesiones pasadas.
+- [ ] En preproducción: sesión con `autosynchours` = 4 sin grabar; comprobar que a fin + 10 h llega un único aviso
+      y que, si el profesor sincroniza antes, no llega.
+- [ ] Revisar el texto del email en español (`autosyncfailed_body`).

@@ -37,6 +37,14 @@ class autosync_policy {
     public const RETRY_WINDOW_SECONDS = 48 * 3600;
 
     /**
+     * @var int When the teacher notice (autosyncfailed) is decided: this long after the first due
+     *          time. Before that, teachers often sync manually themselves; the notice is only sent
+     *          if there is still no recording and no manual sync since the session ended.
+     *          Retries continue afterwards until RETRY_WINDOW_SECONDS.
+     */
+    public const NOTICE_DELAY_SECONDS = 6 * 3600;
+
+    /**
      * @var int A recording may start up to this long before the scheduled session start
      *          (teachers often open the room early).
      */
@@ -101,6 +109,27 @@ class autosync_policy {
             $to = max($end, min($to, (int)$next - 1));
         }
         return [$eventdate - self::RECORDING_LEAD_SECONDS, $to];
+    }
+
+    /**
+     * Whether a teacher ran a manual sync of the activity between $from and $to, whatever its
+     * result (a manual sync that found nothing still means the teacher is on it).
+     *
+     * Manual syncs are logged in googlemeet_sync_log (kind 'manual'); googlemeet.lastsync cannot
+     * be used because auto-sync updates it too.
+     *
+     * @param int $googlemeetid Activity id.
+     * @param int $from Lower bound (inclusive), usually the session end.
+     * @param int $to Upper bound (inclusive), usually now.
+     * @return bool
+     */
+    public static function manual_sync_between(int $googlemeetid, int $from, int $to): bool {
+        global $DB;
+        return $DB->record_exists_select(
+            sync_log::TABLE,
+            'googlemeetid = :googlemeetid AND kind = :kind AND timequeued >= :fromtime AND timequeued <= :totime',
+            ['googlemeetid' => $googlemeetid, 'kind' => sync_log::KIND_MANUAL, 'fromtime' => $from, 'totime' => $to]
+        );
     }
 
     /**

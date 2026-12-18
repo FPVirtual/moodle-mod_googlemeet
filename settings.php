@@ -125,6 +125,16 @@ if ($ADMIN->fulltree) {
         PARAM_INT
     ));
 
+    // "No recording found" notice (autosyncfailed) when auto-sync gives up on a session.
+    // Unchecking it stops the notice for every channel (popup and email); sessions are still
+    // closed and marked as handled, so re-enabling it later does not alert past sessions.
+    $settings->add(new admin_setting_configcheckbox(
+        'googlemeet/autosyncfailed_enabled',
+        get_string('autosyncfailed_enabled', 'googlemeet'),
+        get_string('autosyncfailed_enabled_desc', 'googlemeet'),
+        1
+    ));
+
     // AI Features section.
     $settings->add(new admin_setting_heading(
         'googlemeet/aiheading',

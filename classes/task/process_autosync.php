@@ -45,9 +45,11 @@ require_once($CFG->dirroot . '/mod/googlemeet/lib.php');
  *     after the first due time, instead of dying after maxsyncattempts: Google can take
  *     many hours to publish long recordings, and giving up at end+4h..+10h made the
  *     autosync useless exactly for the default autosynchours=4 (see 3.0.0 changelog).
- *     On give-up the activity's teachers are alerted (ported from upstream QA-03) — once per
- *     session (googlemeet_events.noreconotified), only if the session was attempted inside
- *     its window and still has no recording in googlemeet_recordings (3.0.3).
+ *   - Teacher notice (ported from upstream QA-03, reworked in 3.0.3): decided once per session
+ *     (googlemeet_events.noreconotified) autosync_policy::NOTICE_DELAY_SECONDS (6h) after the
+ *     first due time, only for activities with autosynchours > 0, and only sent if there is still
+ *     no recording for the session and no manual sync since the session ended. Retries go on
+ *     until the retry window ends; giving up sends nothing.
  *   - Infrastructure/auth failures keep the event open without consuming attempts.
  *
  * Per-attempt outcome is decided by classify_outcome(): 'success', 'retry', 'permanent'
@@ -334,51 +336,50 @@ class process_autosync extends \core\task\scheduled_task {
                     continue;
                 }
 
-                // outcome === 'retry' (sync ran but Drive has no recordings yet). Keep
-                // retrying while the retry window after the first due time lasts.
+                // outcome === 'retry' (sync ran but Drive has no recordings yet).
                 $firstdue = autosync_policy::first_due((int)$ev->eventdate, (int)$ev->duration, (int)$ev->autosynchours);
+                $noticeat = $firstdue + autosync_policy::NOTICE_DELAY_SECONDS;
+                $noticepending = empty($ev->noreconotified);
+
+                // Teacher notice (QA-03, reworked in 3.0.3): decided once, NOTICE_DELAY_SECONDS after
+                // the first due time, while the session is still inside its retry window.
+                if ($noticepending && $now >= $noticeat && autosync_policy::within_retry_window($firstdue, $now)) {
+                    $this->decide_no_recording_notice($googlemeet, $ev, $newattempts, $now);
+                    $noticepending = false;
+                }
+
+                // Keep retrying while the retry window after the first due time lasts.
                 if ($now + $interval <= $firstdue + autosync_policy::RETRY_WINDOW_SECONDS) {
                     $counts['retry']++;
+                    $next = $now + $interval;
+                    if ($noticepending && $noticeat > $now && $next > $noticeat) {
+                        // Do not let a long retry interval delay the notice decision.
+                        $next = $noticeat;
+                    }
                     $DB->execute(
                         "UPDATE {googlemeet_events}
                             SET syncattempts = :attempts,
                                 nextsyncattempt = :next
                           WHERE id = :id",
-                        ['attempts' => $newattempts, 'next' => $now + $interval, 'id' => $ev->eventid]
+                        ['attempts' => $newattempts, 'next' => $next, 'id' => $ev->eventid]
                     );
                     mtrace("  event #{$ev->eventid}: no recordings yet; retry #{$newattempts} at "
-                        . userdate($now + $interval) . ".");
+                        . userdate($next) . ".");
                     continue;
                 }
 
-                // Retry window over: give up on this session and, at most once, tell the teachers (QA-03).
+                // Retry window over: give up on this session. No notice here: it was decided at
+                // NOTICE_DELAY_SECONDS (or the session never reached that point inside its window,
+                // e.g. cron down for days or a backdated/restored session).
                 $counts['exhausted']++;
                 // Keep syncattempts >= maxsyncattempts (historical contract of the manual-sync reset;
-                // the reset itself now only reopens sessions still inside their retry window).
+                // the reset itself only reopens sessions still inside their retry window).
                 $minattempts = max(1, (int)get_config('googlemeet', 'maxsyncattempts'));
                 $this->close_event((int) $ev->eventid, max($newattempts, $minattempts), $now);
                 mtrace("  event #{$ev->eventid}: retry window over; giving up after {$newattempts} attempt(s).");
-
-                if (!empty($ev->noreconotified)) {
-                    mtrace("  event #{$ev->eventid}: no-recording alert already sent; not repeated.");
-                    continue;
-                }
-                // Mark before sending: at most one alert per session, even if sending fails midway
-                // or the session is reopened later (a repeated alert is worse than a missing one).
-                self::mark_no_recording_notified((int) $ev->eventid, $now);
-                if ((int) $ev->syncattempts === 0) {
-                    // First evaluation already outside the window (cron down for days, a reopened or
-                    // backdated/restored session): nothing was tried in time, so there is nothing to
-                    // report to teachers about Google's processing.
-                    mtrace("  event #{$ev->eventid}: never attempted inside its retry window; closed without alert.");
-                    continue;
-                }
-                try {
-                    $alerted = self::notify_no_recording($googlemeet, $ev, $newattempts);
-                    mtrace("  event #{$ev->eventid}: no-recording alert sent to {$alerted} user(s).");
-                } catch (\Throwable $e) {
-                    // The alert must never stop the run nor the sync log of this activity.
-                    mtrace("  event #{$ev->eventid}: no-recording alert failed: " . $e->getMessage());
+                if ($noticepending) {
+                    self::mark_no_recording_notified((int) $ev->eventid, $now);
+                    mtrace("  event #{$ev->eventid}: closed without notice (notice point never reached inside the window).");
                 }
             }
 
@@ -454,6 +455,48 @@ class process_autosync extends \core\task\scheduled_task {
     }
 
     /**
+     * Decide the teacher notice of a session that still has no recording at the notice point.
+     *
+     * The session is marked first (at most one decision, and one notice, per session — a repeated
+     * notice is worse than a missing one). No notice when a teacher ran a manual sync of the
+     * activity since the session ended, whatever its result: the teacher is already on it.
+     *
+     * @param \stdClass $googlemeet Activity record.
+     * @param \stdClass $ev Due event row.
+     * @param int $attempts Attempts made, this one included.
+     * @param int $now
+     */
+    private function decide_no_recording_notice(\stdClass $googlemeet, \stdClass $ev, int $attempts, int $now): void {
+        self::mark_no_recording_notified((int) $ev->eventid, $now);
+
+        $sessionend = (int)$ev->eventdate + (int)$ev->duration;
+        if (autosync_policy::manual_sync_between((int)$googlemeet->id, $sessionend, $now)) {
+            mtrace("  event #{$ev->eventid}: manual sync since the session ended; no-recording notice not sent.");
+            return;
+        }
+        try {
+            $alerted = self::notify_no_recording($googlemeet, $ev, $attempts);
+            mtrace("  event #{$ev->eventid}: no-recording notice sent to {$alerted} user(s).");
+        } catch (\Throwable $e) {
+            // The notice must never stop the run nor the sync log of this activity.
+            mtrace("  event #{$ev->eventid}: no-recording notice failed: " . $e->getMessage());
+        }
+    }
+
+    /**
+     * Whether the "no recording found" notice is enabled (googlemeet/autosyncfailed_enabled).
+     *
+     * The settings.php default is only stored once Moodle applies defaults, so an unset value
+     * (false) means enabled; only an explicit 0 disables it.
+     *
+     * @return bool
+     */
+    public static function no_recording_alert_enabled(): bool {
+        $value = get_config('googlemeet', 'autosyncfailed_enabled');
+        return $value === false || (bool)$value;
+    }
+
+    /**
      * Build the Google client used to sync an activity (test seam).
      *
      * @return client
@@ -492,13 +535,14 @@ class process_autosync extends \core\task\scheduled_task {
     }
 
     /**
-     * Alert the activity's teachers that auto-sync gave up on a session without a recording.
+     * Tell the activity's teachers that a session still has no recording at the notice point.
      * Ported from upstream QA-03 (NOT-05).
      *
+     * Nothing is sent when the site setting googlemeet/autosyncfailed_enabled is off.
      * Recipients are the users enrolled (active) in the course who can sync recordings
      * (mod/googlemeet:syncgoogledrive, i.e. editing teachers). When nobody qualifies nothing is
-     * sent — site admins are never a fallback. Sent once per session: the event is closed
-     * right after.
+     * sent — site admins are never a fallback. The caller guarantees one decision per session
+     * (googlemeet_events.noreconotified).
      *
      * @param \stdClass $googlemeet Activity record.
      * @param \stdClass $event Event row (eventid or id, eventdate).
@@ -507,6 +551,11 @@ class process_autosync extends \core\task\scheduled_task {
      */
     public static function notify_no_recording(\stdClass $googlemeet, \stdClass $event, int $attempts): int {
         global $DB;
+
+        if (!self::no_recording_alert_enabled()) {
+            mtrace("  googlemeet {$googlemeet->id}: no-recording alert disabled in the site settings; not sent.");
+            return 0;
+        }
 
         $cm = get_coursemodule_from_instance('googlemeet', $googlemeet->id, 0, false, IGNORE_MISSING);
         if (!$cm) {
@@ -541,6 +590,8 @@ class process_autosync extends \core\task\scheduled_task {
                     'date' => userdate((int)$event->eventdate, get_string('strftimedmyhm', 'googlemeet'),
                         $user->timezone ?? 99),
                     'attempts' => $attempts,
+                    'noticehours' => (int)(autosync_policy::NOTICE_DELAY_SECONDS / 3600),
+                    'windowhours' => (int)(autosync_policy::RETRY_WINDOW_SECONDS / 3600),
                     'url' => $url->out(false),
                 ];
                 $subject = get_string('autosyncfailed_subject', 'googlemeet', $a);

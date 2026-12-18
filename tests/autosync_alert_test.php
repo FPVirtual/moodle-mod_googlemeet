@@ -87,6 +87,39 @@ final class autosync_alert_test extends \advanced_testcase {
         $this->assertCount(0, $sink->get_messages());
     }
 
+    public function test_disabled_setting_sends_nothing_unset_counts_as_enabled(): void {
+        $this->resetAfterTest();
+        $this->preventResetByRollback();
+        $gm = $this->make_module();
+        $this->getDataGenerator()->create_and_enrol(get_course($gm->course), 'editingteacher');
+        $sink = $this->redirectMessages();
+
+        set_config('autosyncfailed_enabled', 0, 'googlemeet');
+        [$result, $output] = $this->notify($gm);
+        $this->assertSame(0, $result);
+        $this->assertCount(0, $sink->get_messages());
+        $this->assertStringContainsString('disabled in the site settings', $output);
+
+        unset_config('autosyncfailed_enabled', 'googlemeet');
+        $this->assertTrue(process_autosync::no_recording_alert_enabled());
+        [$result] = $this->notify($gm);
+        $this->assertSame(1, $result);
+        $this->assertCount(1, $sink->get_messages());
+    }
+
+    public function test_message_says_when_and_how_long_autosync_keeps_checking(): void {
+        $this->resetAfterTest();
+        $this->preventResetByRollback();
+        $gm = $this->make_module();
+        $this->getDataGenerator()->create_and_enrol(get_course($gm->course), 'editingteacher');
+
+        $sink = $this->redirectMessages();
+        $this->notify($gm);
+        $body = $sink->get_messages()[0]->fullmessage;
+        $this->assertStringContainsString('6 hours', $body);
+        $this->assertStringContainsString('48 hours', $body);
+    }
+
     public function test_active_teacher_is_alerted_admin_is_not(): void {
         $this->resetAfterTest();
         $this->preventResetByRollback();

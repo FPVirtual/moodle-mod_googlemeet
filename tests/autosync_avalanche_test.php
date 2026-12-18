@@ -24,6 +24,7 @@ require_once($CFG->dirroot . '/mod/googlemeet/locallib.php');
 require_once($CFG->dirroot . '/mod/googlemeet/db/upgradelib.php');
 
 use mod_googlemeet\local\autosync_policy;
+use mod_googlemeet\local\sync_log;
 use mod_googlemeet\task\process_autosync;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversFunction;
@@ -237,6 +238,8 @@ final class autosync_avalanche_test extends \advanced_testcase {
         // A session given up on but still inside its window (first due 10h ago) is still reopened.
         $recent = $this->add_event($this->start_due_hours_ago(10), ['autosynced' => $now - HOURSECS, 'syncattempts' => 3]);
 
+        // What the manual sync button does: log the run, then reset.
+        sync_log::start((int) $this->gm->id, sync_log::KIND_MANUAL);
         $this->assertSame(1, googlemeet_reset_exhausted_autosync_events((int) $this->gm->id));
         foreach ($old as $id) {
             $event = $this->event($id);
@@ -247,6 +250,7 @@ final class autosync_avalanche_test extends \advanced_testcase {
 
         $sink = $this->redirectMessages();
         $this->tick();
+        // The reopened session is past its notice point, but the teacher just synced manually.
         $this->assertCount(0, $sink->get_messages());
         // The reopened in-window session is simply retried.
         $this->assertSame(0, (int) $this->event($recent)->autosynced);
@@ -295,8 +299,8 @@ final class autosync_avalanche_test extends \advanced_testcase {
 
     public function test_deleted_or_other_session_recording_does_not_count(): void {
         global $DB;
-        $eventdate = $this->start_due_hours_ago(80);
-        $id = $this->add_event($eventdate, ['syncattempts' => 20]);
+        $eventdate = $this->start_due_hours_ago(7);
+        $id = $this->add_event($eventdate, ['syncattempts' => 2]);
         // Trashed recording of this session, and a live one from a week earlier: neither counts.
         $row = self::recording_row((int) $this->gm->id, $eventdate + self::DURATION + HOURSECS);
         $row->deleted = 1;
@@ -324,13 +328,12 @@ final class autosync_avalanche_test extends \advanced_testcase {
         $this->assertSame($first + 8 * HOURSECS + self::DURATION + 12 * HOURSECS, $to);
     }
 
-    public function test_no_recording_alerts_once_per_teacher_and_never_again(): void {
-        global $DB;
-        $id = $this->add_event($this->start_due_hours_ago(74), ['syncattempts' => 20]);
-
-        $sink = $this->redirectMessages();
-        $this->tick();
-        $messages = $sink->get_messages();
+    /**
+     * Assert the messages went exactly once to each fixture teacher (and never to the admin).
+     *
+     * @param array $messages
+     */
+    private function assert_one_per_teacher(array $messages): void {
         $recipients = array_map(fn($m) => (int) $m->useridto, $messages);
         sort($recipients);
         $expected = array_map(fn($u) => (int) $u->id, $this->teachers);
@@ -338,20 +341,118 @@ final class autosync_avalanche_test extends \advanced_testcase {
         $this->assertSame($expected, $recipients, 'exactly one message per teacher');
         $this->assertNotContains((int) get_admin()->id, $recipients);
         $this->assertEquals('autosyncfailed', $messages[0]->eventtype);
-        $this->assertNotEquals(0, (int) $this->event($id)->noreconotified);
-        $this->assertNotEquals(0, (int) $this->event($id)->autosynced);
+    }
+
+    public function test_no_notice_before_the_notice_point_and_retry_capped_to_it(): void {
+        // First due 4h ago: notice point in 2h, retry interval 3h.
+        $eventdate = $this->start_due_hours_ago(4);
+        $id = $this->add_event($eventdate, ['syncattempts' => 1]);
+
+        $sink = $this->redirectMessages();
+        $this->tick();
+
+        $this->assertCount(0, $sink->get_messages());
+        $event = $this->event($id);
+        $this->assertSame(0, (int) $event->noreconotified);
+        $this->assertSame(0, (int) $event->autosynced);
+        $noticeat = autosync_policy::first_due($eventdate, self::DURATION, 4) + autosync_policy::NOTICE_DELAY_SECONDS;
+        $this->assertSame($noticeat, (int) $event->nextsyncattempt, 'the next retry is brought forward to the notice point');
+    }
+
+    public function test_notice_at_six_hours_once_per_teacher_retries_continue_and_never_again(): void {
+        global $DB;
+        $eventdate = $this->start_due_hours_ago(7);
+        $id = $this->add_event($eventdate, ['syncattempts' => 2]);
+
+        $sink = $this->redirectMessages();
+        $this->tick();
+        $this->assert_one_per_teacher($sink->get_messages());
+        $event = $this->event($id);
+        $this->assertNotEquals(0, (int) $event->noreconotified);
+        // Not given up: auto-sync keeps looking until the 48h window ends.
+        $this->assertSame(0, (int) $event->autosynced);
+        $this->assertSame(3, (int) $event->syncattempts);
         $sink->clear();
 
-        // Manual sync + tick: the session is outside its window and is not reopened.
+        // Next retries (and a manual-sync reset) inside the window: no second notice.
         $this->assertSame(0, googlemeet_reset_exhausted_autosync_events((int) $this->gm->id));
+        $DB->set_field('googlemeet_events', 'nextsyncattempt', 0, ['id' => $id]);
         $this->tick();
         $this->assertCount(0, $sink->get_messages());
 
-        // Even if something reopens it, the persistent mark prevents a second alert.
-        $DB->update_record('googlemeet_events', (object) ['id' => $id, 'autosynced' => 0, 'nextsyncattempt' => 0]);
+        // Window over: the session is given up on, still without a second notice.
+        $DB->update_record('googlemeet_events', (object) [
+            'id' => $id, 'eventdate' => $this->start_due_hours_ago(49), 'nextsyncattempt' => 0,
+        ]);
+        $this->tick();
+        $this->assertCount(0, $sink->get_messages());
+        $this->assertNotEquals(0, (int) $this->event($id)->autosynced);
+    }
+
+    public function test_manual_sync_since_session_end_suppresses_notice_whatever_its_result(): void {
+        global $DB;
+        $eventdate = $this->start_due_hours_ago(7);
+        $id = $this->add_event($eventdate, ['syncattempts' => 2]);
+        // Teacher synced right after the class (before the auto-sync time) and found nothing.
+        $logid = sync_log::start((int) $this->gm->id, sync_log::KIND_MANUAL, sync_log::STATUS_RUNNING,
+            $eventdate + self::DURATION + 10 * MINSECS);
+        sync_log::finish($logid, sync_log::STATUS_SUCCESS, ['inserted' => 0, 'found' => 0]);
+
+        $sink = $this->redirectMessages();
+        $output = $this->tick();
+
+        $this->assertCount(0, $sink->get_messages());
+        $this->assertStringContainsString('manual sync since the session ended', $output);
+        // Decided once: no notice later either, even after the window ends.
+        $this->assertNotEquals(0, (int) $this->event($id)->noreconotified);
+        $DB->update_record('googlemeet_events', (object) [
+            'id' => $id, 'eventdate' => $this->start_due_hours_ago(49), 'nextsyncattempt' => 0,
+        ]);
+        $this->tick();
+        $this->assertCount(0, $sink->get_messages());
+    }
+
+    public function test_manual_sync_before_session_end_or_auto_sync_log_does_not_count(): void {
+        $eventdate = $this->start_due_hours_ago(7);
+        $this->add_event($eventdate, ['syncattempts' => 2]);
+        // A manual sync before the session ended, and auto-sync runs: neither suppresses the notice.
+        sync_log::start((int) $this->gm->id, sync_log::KIND_MANUAL, sync_log::STATUS_RUNNING, $eventdate - HOURSECS);
+        sync_log::start((int) $this->gm->id, sync_log::KIND_AUTO, sync_log::STATUS_RUNNING,
+            $eventdate + self::DURATION + HOURSECS);
+
+        $sink = $this->redirectMessages();
+        $this->tick();
+        $this->assert_one_per_teacher($sink->get_messages());
+    }
+
+    public function test_activity_with_autosync_hours_zero_never_notifies(): void {
+        global $DB;
+        $DB->set_field('googlemeet', 'autosynchours', 0, ['id' => $this->gm->id]);
+        $id = $this->add_event(time() - 10 * HOURSECS, ['syncattempts' => 2]);
+
+        $sink = $this->redirectMessages();
+        $this->tick();
+
+        $this->assertCount(0, $sink->get_messages());
+        $this->assertSame(0, $this->task->fake->syncs, 'auto-sync does not run for autosynchours = 0');
+        $this->assertSame(0, (int) $this->event($id)->noreconotified);
+    }
+
+    public function test_notice_disabled_by_setting_marks_session_so_reenabling_does_not_backfill(): void {
+        global $DB;
+        set_config('autosyncfailed_enabled', 0, 'googlemeet');
+        $id = $this->add_event($this->start_due_hours_ago(7), ['syncattempts' => 2]);
+
+        $sink = $this->redirectMessages();
         $output = $this->tick();
         $this->assertCount(0, $sink->get_messages());
-        $this->assertStringContainsString('no-recording alert already sent', $output);
+        $this->assertStringContainsString('disabled in the site settings', $output);
+        $this->assertNotEquals(0, (int) $this->event($id)->noreconotified);
+
+        set_config('autosyncfailed_enabled', 1, 'googlemeet');
+        $DB->set_field('googlemeet_events', 'nextsyncattempt', 0, ['id' => $id]);
+        $this->tick();
+        $this->assertCount(0, $sink->get_messages());
     }
 
     public function test_session_first_evaluated_outside_window_closes_without_alert(): void {
@@ -364,7 +465,7 @@ final class autosync_avalanche_test extends \advanced_testcase {
         $this->assertCount(0, $sink->get_messages());
         $this->assertNotEquals(0, (int) $this->event($id)->autosynced);
         $this->assertNotEquals(0, (int) $this->event($id)->noreconotified);
-        $this->assertStringContainsString('never attempted inside its retry window', $output);
+        $this->assertStringContainsString('closed without notice', $output);
     }
 
     public function test_late_recording_within_window_is_still_imported(): void {

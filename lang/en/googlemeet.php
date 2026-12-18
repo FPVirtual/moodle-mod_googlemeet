@@ -273,10 +273,12 @@ $string['adminstatus_status_retry'] = 'Retrying';
 $string['adminstatus_status_exhausted'] = 'Given up';
 $string['adminstatus_status_error'] = 'Error';
 $string['never'] = 'Never';
+$string['autosyncfailed_enabled'] = 'Notify teachers when auto-sync finds no recording';
+$string['autosyncfailed_enabled_desc'] = 'For activities with auto-sync enabled (auto-sync hours other than 0), send the "No recording found" notice (popup and email) to the teachers who can sync the activity when, 6 hours after the session\'s auto-sync time, there is still no recording for the session and nobody has synced the activity manually since the session ended. At most once per session. Uncheck to stop this notice completely; auto-sync keeps working the same way.';
 $string['autosyncfailed_subject'] = 'No recording found: {$a->name} ({$a->date})';
-$string['autosyncfailed_body'] = 'The automatic sync of Google Drive recordings gave up on the session "{$a->name}" (course: {$a->course}) held on {$a->date} after {$a->attempts} attempt(s): no recording was found in Drive.
+$string['autosyncfailed_body'] = 'The session "{$a->name}" (course: {$a->course}) held on {$a->date} still has no recording in Moodle {$a->noticehours} hours after its automatic sync time, and nobody has synced the activity manually since the session ended.
 
-Google may have taken longer than usual to process the recording, or the meeting was not recorded.
+Google may be taking longer than usual to process the recording, or the meeting was not recorded. Auto-sync will keep checking Google Drive for up to {$a->windowhours} hours after that sync time.
 
 Check the activity and, if the recording should exist, use "Sync with Google Drive" manually:
 {$a->url}';
