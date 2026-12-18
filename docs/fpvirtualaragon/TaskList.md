@@ -174,3 +174,12 @@ Ejecutado el 2026-12-16 en Docker (Moodle 5.0, PHP 8.3, PostgreSQL 17, PHPUnit 1
 - [ ] Reactivar el canal email de `autosyncfailed` (desactivado como mitigación) solo cuando lo anterior esté verificado.
       **No usar «locked»** en las preferencias del proveedor: en Moodle 4.5.12 bloquear un canal lo fuerza.
 - [ ] Confirmar que 2026121600 > versión en producción (2026121500).
+
+## 12. Aviso de recurrencia abandonada desactivado por defecto (3.0.3)
+
+- [x] `stalerecurrence_enabled` por defecto `0`; sin valor guardado también cuenta como desactivado
+      (tests `test_task_disabled_by_default_when_unset` y `test_settings_default_is_disabled`).
+- [ ] En producción el ajuste puede estar guardado a `1` (el valor por defecto anterior se guardó al actualizar).
+      Tras desplegar, comprobar `SELECT value FROM mdl_config_plugins WHERE plugin = 'googlemeet' AND name = 'stalerecurrence_enabled';`
+      y, si vale `1`, desmarcar «Activar avisos de recurrencia abandonada» o ejecutar
+      `php admin/cli/cfg.php --component=googlemeet --name=stalerecurrence_enabled --set=0`.

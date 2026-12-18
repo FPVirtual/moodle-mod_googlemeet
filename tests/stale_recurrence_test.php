@@ -452,18 +452,32 @@ class stale_recurrence_test extends \advanced_testcase {
         $this->assertCount(0, $sink->get_messages());
     }
 
-    public function test_task_enabled_by_default_when_unset(): void {
+    public function test_task_disabled_by_default_when_unset(): void {
         $this->resetAfterTest();
         $this->preventResetByRollback();
-        // Do NOT set stalerecurrence_enabled: get_config() returns false (unpersisted default),
-        // which must behave as ON.
+        // Never stored (get_config() returns false): off by default since 3.0.3.
+        unset_config('stalerecurrence_enabled', 'googlemeet');
         set_config('stalerecurrence_weeks', 3, 'googlemeet');
         set_config('stalerecurrence_renotifydays', 28, 'googlemeet');
 
-        [, $teacher] = $this->make_stale_module_with_teacher();
+        [$gm] = $this->make_stale_module_with_teacher();
 
         $sink = $this->redirectMessages();
         $this->run_task();
-        $this->assertEquals([(int) $teacher->id], $this->recipient_ids($sink->get_messages()));
+        $this->assertCount(0, $sink->get_messages());
+        $this->assertFalse(get_config('googlemeet', 'stalealert_' . $gm->id));
+    }
+
+    public function test_settings_default_is_disabled(): void {
+        global $CFG;
+        require_once($CFG->libdir . '/adminlib.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        unset_config('stalerecurrence_enabled', 'googlemeet');
+
+        // What an install/upgrade writes for a setting that was never stored.
+        admin_apply_default_settings(null, false);
+
+        $this->assertSame('0', get_config('googlemeet', 'stalerecurrence_enabled'));
     }
 }

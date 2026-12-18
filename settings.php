@@ -220,7 +220,7 @@ if ($ADMIN->fulltree) {
         'googlemeet/stalerecurrence_enabled',
         get_string('stalerecurrence_enabled', 'googlemeet'),
         get_string('stalerecurrence_enabled_desc', 'googlemeet'),
-        1
+        0 // Off by default since 3.0.3: sites opt in to these alerts.
     ));
 
     $settings->add(new admin_setting_configtext(

@@ -53,13 +53,9 @@ class check_stale_recurrence extends \core\task\scheduled_task {
     public function execute() {
         global $DB;
 
-        // Default ON: settings.php defaults are not persisted until the settings page is saved,
-        // so an unset value (false) must be treated as enabled; only an explicit '0' disables.
-        $enabled = get_config('googlemeet', 'stalerecurrence_enabled');
-        if ($enabled === false) {
-            $enabled = 1;
-        }
-        if (!$enabled) {
+        // Default OFF since 3.0.3 (opt-in): settings.php defaults are not persisted until Moodle
+        // applies them, so an unset value (false) must also mean disabled; only an explicit '1' enables.
+        if (!get_config('googlemeet', 'stalerecurrence_enabled')) {
             return;
         }
 
