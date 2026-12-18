@@ -26,6 +26,6 @@ defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'mod_googlemeet';
 $plugin->release = '3.0.3';
-$plugin->version = 2026121600; // Autosync no-recording alert: windowed reset, recording check, once per session.
+$plugin->version = 2026121800; // 3.0.3 for the test environment: notice at +6h, manual-sync check, site switches.
 $plugin->requires = 2022041900; // Moodle 4.0.
 $plugin->maturity = MATURITY_STABLE;

@@ -140,7 +140,7 @@ Ejecutado el 2026-12-14 en Docker (Moodle 5.0.12, PHP 8.3, PostgreSQL 17, PHPUni
 
 ---
 
-# 3.0.3 — avalancha de avisos «autosyncfailed» (`2026121600`)
+# 3.0.3 — avalancha de avisos «autosyncfailed» (`2026121800`)
 
 ## 10. Pruebas automáticas (PHPUnit)
 
@@ -173,7 +173,10 @@ Ejecutado el 2026-12-16 en Docker (Moodle 5.0, PHP 8.3, PostgreSQL 17, PHPUnit 1
 - [ ] Vigilar 48 h el cron: los «giving up» deben ir seguidos de un único aviso o de «already sent» / «never attempted».
 - [ ] Reactivar el canal email de `autosyncfailed` (desactivado como mitigación) solo cuando lo anterior esté verificado.
       **No usar «locked»** en las preferencias del proveedor: en Moodle 4.5.12 bloquear un canal lo fuerza.
-- [ ] Confirmar que 2026121600 > versión en producción (2026121500).
+- [ ] Confirmar que 2026121800 > versión en producción (2026121500).
+- [ ] Entorno de pruebas: instalar 3.0.3 (`2026121800`), ejecutar `php admin/cli/upgrade.php` y comprobar en
+      *Administración del sitio → Extensiones → Google Meet* los ajustes «Avisar al profesorado cuando la
+      auto-sincronización no encuentra grabación» (activado) y «Activar avisos de recurrencia abandonada» (desactivado).
 
 ## 12. Aviso de recurrencia abandonada desactivado por defecto (3.0.3)
 
